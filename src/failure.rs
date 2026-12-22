@@ -58,7 +58,7 @@ fn sign_in(folder: &Path) -> Failure {
 pub fn conflict(folder: &Path, files: &str) -> Failure {
     let mut f = failure(
         "The update clashes with your own changes",
-        "You and Freshbos changed the same files, so nothing was deployed. Someone who knows Git can combine both versions in the files below and commit them. To cancel this update and go back to your last saved version instead, paste this into Terminal. It also discards any fixes started in those files.",
+        "You and Freshbos changed the same files, so nothing was deployed. Someone who knows Git can combine both versions in the files below and commit them. To cancel this update and go back to your last saved version instead, paste this into Terminal. It also throws away all changes you haven't committed, in every file, not only the ones below.",
         in_folder(folder, "git reset --hard"),
     );
     f.lines = files.trim_end().into();

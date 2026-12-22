@@ -480,6 +480,8 @@ mod tests {
         let failure = run(&folder, "/bin/zsh").2.unwrap_err();
         assert_eq!((failure.title.as_str(), failure.lines.as_str()), ("The update clashes with your own changes", "a.txt"));
         assert!(failure.command.ends_with("git reset --hard"));
+        // The reset reaches further than the files listed.
+        assert!(failure.message.contains("in every file"), "{}", failure.message);
     }
 
     /// Installs from a bare repo made from a stand-in, into a folder two levels down. Returns the
