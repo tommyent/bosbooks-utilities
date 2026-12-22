@@ -1,37 +1,48 @@
-//! Finds the person's tools and runs the project's own three commands.
-use crate::failure::{Failure, diagnose, missing};
+//! Finds the person's tools and runs the project's own commands.
+use crate::failure::{Failure, conflict, diagnose, failure, in_folder, last_lines, missing};
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
-use std::{env, thread};
+use std::thread;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Step {
+    Clone,
     Update,
     Install,
+    SignIn,
     Deploy,
+    Address,
 }
 
 impl Step {
-    pub const ALL: [Step; 3] = [Step::Update, Step::Install, Step::Deploy];
+    pub const UPDATE: &[Step] = &[Step::Update, Step::Install, Step::Deploy];
+    pub const INSTALL: &[Step] = &[Step::Clone, Step::Install, Step::SignIn, Step::Deploy, Step::Address];
 
-    fn args(self) -> &'static [&'static str] {
+    pub fn name(self) -> &'static str {
         match self {
-            Step::Update => &["run", "update:freshbos"],
-            Step::Install => &["install"],
-            Step::Deploy => &["run", "deploy"],
+            Step::Clone => "Download Freshbos",
+            Step::Update => "Get the latest Freshbos",
+            Step::Install => "Install what it needs",
+            Step::SignIn => "Sign in to Cloudflare",
+            Step::Deploy => "Put it online",
+            Step::Address => "Tell Freshbos its address",
         }
     }
 
     pub fn command_line(self) -> &'static str {
         match self {
+            Step::Clone => "git clone",
             Step::Update => "pnpm run update:freshbos",
             Step::Install => "pnpm install",
+            Step::SignIn => "pnpm exec cf auth login",
             Step::Deploy => "pnpm run deploy",
+            Step::Address => "pnpm exec cf workers secrets update APP_URL",
         }
     }
 }
@@ -41,6 +52,8 @@ pub enum Event {
     Done(Step),
     /// All output so far.
     Output(String),
+    /// A new install is online, at this address when deploy's output shows one.
+    Online(Option<String>),
 }
 
 type Env = Vec<(String, String)>;
@@ -62,10 +75,9 @@ fn detached(program: &str) -> Command {
 
 /// The environment of the person's login shell. An app opened from Finder doesn't get it, and
 /// PATH there is what finds mise, Homebrew, nvm, Volta and pnpm.
-fn shell_env() -> Env {
+fn shell_env(shell: &str) -> Env {
     const MARK: &str = "FRESHBOS-UPDATER-ENV\n";
-    let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let child = detached(&shell)
+    let child = detached(shell)
         .args(["-ilc", "echo FRESHBOS-UPDATER-ENV; /usr/bin/env -0"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -135,48 +147,422 @@ fn plain(bytes: &[u8]) -> String {
     out
 }
 
-/// Runs the three commands in order and stops at the first that fails. Output goes to `log`, a
-/// file rather than a pipe, so a running command isn't cut off if the app quits.
-pub fn update(folder: &Path, log: &Path, on: impl Fn(Event)) -> Result<(), Failure> {
-    let vars = shell_env();
-    check_tools(folder, &vars)?;
-    let broke = |e: io::Error| Failure {
-        title: "The update couldn't start".into(),
-        message: format!("This Mac reported: {e}."),
-        ..Failure::default()
-    };
-    if let Some(dir) = log.parent() {
-        fs::create_dir_all(dir).map_err(broke)?;
+fn broke(e: io::Error) -> Failure {
+    failure("The app couldn't start the next step", &format!("This Mac reported: {e}."), String::new())
+}
+
+/// One run of several commands in one folder. Output goes to `log`, a file rather than a pipe,
+/// so a running command isn't cut off if the app quits.
+struct Run<'a> {
+    folder: &'a Path,
+    vars: Env,
+    log: &'a Path,
+    on: &'a dyn Fn(Event),
+}
+
+impl<'a> Run<'a> {
+    fn new(shell: &str, folder: &'a Path, log: &'a Path, on: &'a dyn Fn(Event)) -> Result<Self, Failure> {
+        let vars = shell_env(shell);
+        check_tools(folder, &vars)?;
+        if let Some(dir) = log.parent() {
+            fs::create_dir_all(dir).map_err(broke)?;
+        }
+        File::create(log).map_err(broke)?;
+        Ok(Run { folder, vars, log, on })
     }
-    File::create(log).map_err(broke)?;
-    let mut shown = 0;
-    for step in Step::ALL {
-        on(Event::Started(step));
-        let start = fs::metadata(log).map_err(broke)?.len() as usize;
-        let file = File::options().append(true).open(log).map_err(broke)?;
-        let mut child = tool("pnpm", folder, &vars)
-            .args(step.args())
+
+    /// Runs one command to its end: its exit code when it failed, and what it printed.
+    fn command(&self, program: &str, args: &[&str]) -> Result<(Option<i32>, bool, String), Failure> {
+        let start = fs::metadata(self.log).map_err(broke)?.len() as usize;
+        let file = File::options().append(true).open(self.log).map_err(broke)?;
+        let mut child = tool(program, self.folder, &self.vars)
+            .args(args)
             .stdout(file.try_clone().map_err(broke)?)
             .stderr(file)
             .spawn()
             .map_err(broke)?;
-        let (status, bytes) = loop {
+        let mut shown = start;
+        loop {
             let status = child.try_wait().map_err(broke)?;
-            let bytes = fs::read(log).map_err(broke)?;
+            let bytes = fs::read(self.log).map_err(broke)?;
             if bytes.len() != shown {
                 shown = bytes.len();
-                on(Event::Output(plain(&bytes)));
+                (self.on)(Event::Output(plain(&bytes)));
             }
             if let Some(status) = status {
-                break (status, bytes);
+                return Ok((status.code(), status.success(), plain(bytes.get(start..).unwrap_or_default())));
             }
             thread::sleep(Duration::from_millis(150));
-        };
-        if !status.success() {
-            let output = plain(bytes.get(start..).unwrap_or_default());
-            return Err(diagnose(Some(step), status.code(), &output, folder));
         }
-        on(Event::Done(step));
     }
+
+    /// Runs a step's command and returns what it printed.
+    fn step(&self, step: Step, program: &str, args: &[&str]) -> Result<String, Failure> {
+        (self.on)(Event::Started(step));
+        let (code, ok, output) = self.command(program, args)?;
+        if ok {
+            (self.on)(Event::Done(step));
+            return Ok(output);
+        }
+        // A clash left from an earlier try makes the script ask for a commit or stash, and git
+        // refuses to stash clashing files.
+        if step == Step::Update
+            && let Ok(out) = self.quiet("git", &["diff", "--name-only", "--diff-filter=U"])
+            && out.status.success()
+            && !out.stdout.is_empty()
+        {
+            return Err(conflict(self.folder, &plain(&out.stdout)));
+        }
+        Err(diagnose(Some(step), code, &output, self.folder))
+    }
+
+    /// A question the app asks for itself, kept out of the shown output.
+    fn quiet(&self, program: &str, args: &[&str]) -> io::Result<Output> {
+        tool(program, self.folder, &self.vars).args(args).output()
+    }
+}
+
+/// Runs the project's three update commands in order and stops at the first that fails.
+pub fn update(shell: &str, folder: &Path, log: &Path, on: impl Fn(Event)) -> Result<(), Failure> {
+    let run = Run::new(shell, folder, log, &on)?;
+    run.step(Step::Update, "pnpm", &["run", "update:freshbos"])?;
+    run.step(Step::Install, "pnpm", &["install"])?;
+    run.step(Step::Deploy, "pnpm", &["run", "deploy"])?;
     Ok(())
+}
+
+/// The two secrets a new Freshbos gets with its first deploy.
+#[derive(Clone)]
+pub struct Keys {
+    pub encryption: String,
+    pub setup: String,
+}
+
+impl Keys {
+    pub fn new() -> io::Result<Keys> {
+        let random = |args: &[&str]| {
+            let out = Command::new("/usr/bin/openssl").arg("rand").args(args).output()?;
+            let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if out.status.success() && !text.is_empty() { Ok(text) } else { Err(io::Error::other("openssl made no random key")) }
+        };
+        Ok(Keys { encryption: random(&["-base64", "32"])?, setup: random(&["-hex", "16"])? })
+    }
+}
+
+/// The secrets on disk for `cf deploy`, readable only by this person, and deleted when dropped.
+struct SecretsFile(PathBuf);
+
+impl SecretsFile {
+    fn write(path: PathBuf, keys: &Keys) -> io::Result<SecretsFile> {
+        // Left behind only if the app was killed during a deploy.
+        let _ = fs::remove_file(&path);
+        let mut file = File::options().write(true).create_new(true).mode(0o600).open(&path)?;
+        let secrets = SecretsFile(path);
+        let json = serde_json::json!({"SETTINGS_ENCRYPTION_KEY": keys.encryption, "SETUP_TOKEN": keys.setup});
+        file.write_all(json.to_string().as_bytes())?;
+        Ok(secrets)
+    }
+}
+
+impl Drop for SecretsFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// The address in what `cf deploy` prints: "Deployed freshbos triggers (1.02 sec)", then one
+/// target a line.
+fn address(output: &str) -> Option<String> {
+    output
+        .lines()
+        .skip_while(|l| !(l.contains("Deployed") && l.contains("triggers")))
+        .map(str::trim)
+        .find(|l| l.starts_with("https://"))
+        .map(String::from)
+}
+
+/// Installs a new Freshbos into `folder`, which is empty or holds the clone of an earlier try.
+/// `deploy_tried` says an earlier try with these same keys got as far as deploying.
+pub fn install(
+    shell: &str,
+    repo: &str,
+    folder: &Path,
+    log: &Path,
+    keys: &Keys,
+    deploy_tried: bool,
+    on: impl Fn(Event),
+) -> Result<(), Failure> {
+    let run = Run::new(shell, folder, log, &on)?;
+    if folder.join("package.json").exists() {
+        on(Event::Done(Step::Clone));
+    } else {
+        // Finder's own file would make git refuse an otherwise empty folder.
+        let _ = fs::remove_file(folder.join(".DS_Store"));
+        run.step(Step::Clone, "git", &["clone", repo, "."])?;
+    }
+    run.step(Step::Install, "pnpm", &["install"])?;
+    // Without the project's own copy, `pnpm exec cf` would run any other cf on this Mac.
+    if !folder.join("node_modules/.bin/cf").exists() {
+        return Err(failure(
+            "Freshbos didn't install completely",
+            "Cloudflare's tool, cf, is missing from the folder after installing. Try again.",
+            String::new(),
+        ));
+    }
+    run.step(Step::SignIn, "pnpm", &["exec", "cf", "auth", "login"])?;
+
+    // Deploying over a Freshbos that is already online would replace its encryption key, and its
+    // saved settings could never be read again. So deploy only when Cloudflare says that no such
+    // Worker exists (its code 10007).
+    if !deploy_tried {
+        let out = run.quiet("pnpm", &["exec", "cf", "workers", "secrets", "list"]).map_err(broke)?;
+        let text = plain(&[out.stdout, out.stderr].concat());
+        if out.status.success() {
+            return Err(failure(
+                "This Cloudflare account already has Freshbos",
+                "Installing again would lock the Freshbos that is already online out of its saved settings, so nothing was put online. To update it, choose its folder with Change… and press Update. If it's left from an install that never finished, delete the Worker named freshbos in the Cloudflare dashboard, then try again.",
+                String::new(),
+            ));
+        }
+        if !text.contains("10007") {
+            let mut f = failure(
+                "The app couldn't check your Cloudflare account",
+                "Before installing, the app makes sure no Freshbos is online there already. That check failed, so nothing was put online. These are the last lines it printed:",
+                String::new(),
+            );
+            f.lines = last_lines(&text);
+            return Err(f);
+        }
+    }
+
+    let secrets = SecretsFile::write(log.with_file_name("first-deploy-secrets.json"), keys).map_err(broke)?;
+    let output = run.step(Step::Deploy, "pnpm", &["run", "deploy", "--secrets-file", &secrets.0.to_string_lossy()])?;
+    drop(secrets);
+
+    let address = address(&output);
+    on(Event::Online(address.clone()));
+    let Some(address) = address else {
+        let mut f = failure(
+            "Freshbos is online, but its address wasn't found",
+            "Open the Cloudflare dashboard, then Workers & Pages, then freshbos to see it. These are the last lines the deploy printed:",
+            String::new(),
+        );
+        f.lines = last_lines(&output);
+        return Err(f);
+    };
+    // Set on the Worker, not in cloudflare.config.ts as the docs do: that file is tracked by git,
+    // and a changed file makes the next update refuse to run.
+    let set = ["exec", "cf", "workers", "secrets", "update", "APP_URL", "--type", "secret_text", "--text", &address];
+    run.step(Step::Address, "pnpm", &set).map_err(|_| {
+        failure(
+            "Freshbos is online, but doesn't know its address yet",
+            "It works, but links in the emails it sends need the address. Paste this into Terminal to set it.",
+            in_folder(folder, &format!("pnpm {}", set.join(" "))),
+        )
+    })?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn stand_in(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("test-projects").join(name)
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("freshbos-updater-tests/{}/{name}", std::process::id()))
+    }
+
+    /// Runs a project; returns the steps that finished, the shown output and the result.
+    fn run(folder: &Path, shell: &str) -> (Vec<Step>, String, Result<(), Failure>) {
+        let seen = Mutex::new((Vec::new(), String::new()));
+        // Its own log: tests run at the same time, some on the same stand-in.
+        static RUNS: AtomicUsize = AtomicUsize::new(0);
+        let log = temp(&format!("run-{}.log", RUNS.fetch_add(1, Ordering::Relaxed)));
+        let result = update(shell, folder, &log, |event| match event {
+            Event::Started(_) | Event::Online(_) => {}
+            Event::Done(step) => seen.lock().unwrap().0.push(step),
+            Event::Output(text) => seen.lock().unwrap().1 = text,
+        });
+        let (done, output) = seen.into_inner().unwrap();
+        (done, output, result)
+    }
+
+    /// Checks one failing stand-in: how many steps finished, the title, and part of the fix.
+    fn fails(name: &str, steps_done: usize, title: &str, fix: &str) {
+        let folder = stand_in(name);
+        let fake = folder.join("shell");
+        let shell = if fake.exists() { fake.to_str().unwrap() } else { "/bin/zsh" };
+        let (done, _, result) = run(&folder, shell);
+        let failure = result.unwrap_err();
+        assert_eq!((failure.title.as_str(), done.len()), (title, steps_done), "{failure:?}");
+        let text = format!("{}\n{}\n{}", failure.message, failure.command, failure.lines);
+        assert!(text.contains(fix), "no {fix:?} in {failure:?}");
+    }
+
+    #[test]
+    fn works() {
+        let (done, output, result) = run(&stand_in("works"), "/bin/zsh");
+        assert_eq!((done, result), (Step::UPDATE.to_vec(), Ok(())));
+        assert!(output.contains("Updated to Freshbos") && output.contains("Deployed freshbos"), "{output}");
+    }
+    #[test]
+    fn missing_git() {
+        fails("missing-git", 0, "Git is missing", "xcode-select --install");
+    }
+    #[test]
+    fn missing_node() {
+        fails("missing-node", 0, "Node is missing", "nodejs.org");
+    }
+    #[test]
+    fn missing_pnpm() {
+        fails("missing-pnpm", 0, "pnpm is missing", "get.pnpm.io/install.sh");
+    }
+    #[test]
+    fn old_pnpm() {
+        fails("old-pnpm", 0, "pnpm is too old", "pnpm self-update");
+    }
+    #[test]
+    fn uncommitted_changes() {
+        fails("uncommitted-changes", 0, "You have unsaved changes to Freshbos", "git stash");
+    }
+    #[test]
+    fn conflicts() {
+        fails("conflicts", 0, "The update clashes with your own changes", "cloudflare.config.ts\nsrc/client/app.tsx");
+    }
+    #[test]
+    fn signed_out() {
+        fails("signed-out", 2, "You need to sign in to Cloudflare", "pnpm exec cf auth login");
+    }
+    #[test]
+    fn sign_in_expired() {
+        fails("sign-in-expired", 2, "You need to sign in to Cloudflare", "pnpm exec cf auth login");
+    }
+    #[test]
+    fn deploy_fails_partway() {
+        fails("deploy-fails-partway", 2, "The deploy didn't finish", "connection reset by the server");
+    }
+    #[test]
+    fn daily_limit() {
+        fails("daily-limit", 2, "Cloudflare's daily limit is reached", "midnight UTC");
+    }
+    #[test]
+    fn unknown_failure() {
+        fails("unknown-failure", 0, "Something went wrong", "something nobody has seen before");
+    }
+
+    #[test]
+    fn shows_exactly_what_the_command_printed() {
+        let folder = stand_in("conflicts");
+        let (_, shown, _) = run(&folder, "/bin/zsh");
+        let direct = tool("sh", &folder, &shell_env("/bin/zsh"))
+            .args(["-c", "pnpm run update:freshbos 2>&1"])
+            .output()
+            .unwrap();
+        assert_eq!(shown, String::from_utf8(direct.stdout).unwrap());
+    }
+
+    /// A clash left from an earlier try: the script now only says to commit or stash.
+    #[test]
+    fn leftover_conflict() {
+        let folder = temp("leftover");
+        fs::create_dir_all(&folder).unwrap();
+        fs::copy(stand_in("uncommitted-changes/package.json"), folder.join("package.json")).unwrap();
+        fs::copy(stand_in("uncommitted-changes/update.sh"), folder.join("update.sh")).unwrap();
+        let script = "git init -q -b main . && git config user.name t && git config user.email t@example.com \
+            && git config commit.gpgsign false && git config core.hooksPath /dev/null \
+            && echo 1 > a.txt && git add a.txt && git commit -qm 1 \
+            && git checkout -qb theirs && echo 2 > a.txt && git commit -qam 2 \
+            && git checkout -q main && echo 3 > a.txt && git commit -qam 3; git merge -q theirs; test -n \"$(git diff --name-only --diff-filter=U)\"";
+        assert!(Command::new("sh").args(["-c", script]).current_dir(&folder).status().unwrap().success());
+        let failure = run(&folder, "/bin/zsh").2.unwrap_err();
+        assert_eq!((failure.title.as_str(), failure.lines.as_str()), ("The update clashes with your own changes", "a.txt"));
+        assert!(failure.command.ends_with("git reset --hard"));
+    }
+
+    /// Installs from a bare repo made from a stand-in, into a folder two levels down. Returns the
+    /// folder, the steps done, the address and the result.
+    fn install_from(name: &str, folder_name: &str, deploy_tried: bool) -> (PathBuf, Vec<Step>, Option<String>, Result<(), Failure>) {
+        let base = temp(folder_name);
+        let folder = base.join("My Sites/freshbos");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(".DS_Store"), "").unwrap();
+        let script = stand_in("stand-in-github.sh");
+        let made = Command::new(script).args([name.as_ref(), base.join("github").as_os_str()]).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+        let repo = String::from_utf8(made.stdout).unwrap();
+        let seen = Mutex::new((Vec::new(), None));
+        let keys = Keys { encryption: "test-key".into(), setup: "test-code".into() };
+        // The space checks that the secrets file's path reaches deploy in one piece.
+        let log = base.join("App Data/last-update.log");
+        let result = install("/bin/zsh", repo.trim(), &folder, &log, &keys, deploy_tried, |event| match event {
+            Event::Done(step) => seen.lock().unwrap().0.push(step),
+            Event::Online(address) => seen.lock().unwrap().1 = address,
+            _ => {}
+        });
+        assert!(!log.with_file_name("first-deploy-secrets.json").exists(), "the secrets file is still there");
+        let (done, address) = seen.into_inner().unwrap();
+        (folder, done, address, result)
+    }
+
+    /// The stand-in's deploy itself fails unless it gets a private file with both secrets.
+    #[test]
+    fn install_works() {
+        let (folder, done, address, result) = install_from("install-works", "i-works", false);
+        assert_eq!((done, result), (Step::INSTALL.to_vec(), Ok(())));
+        assert_eq!(address.as_deref(), Some("https://freshbos.stand-in.workers.dev"));
+        assert_eq!(crate::project::check(&folder), Ok(()));
+        // The next Update refuses if a tracked file changed.
+        let status = Command::new("git").args(["status", "--porcelain", "--untracked-files=no"]).current_dir(&folder).output().unwrap();
+        assert_eq!(String::from_utf8(status.stdout).unwrap(), "");
+        assert!(fs::read_to_string(folder.join("calls.txt")).unwrap().contains("APP_URL --type secret_text --text https://freshbos.stand-in.workers.dev"));
+    }
+    #[test]
+    fn install_signed_out() {
+        let (_, done, _, result) = install_from("install-signed-out", "i-signed-out", false);
+        let f = result.unwrap_err();
+        assert_eq!((f.title.as_str(), done.len()), ("You need to sign in to Cloudflare", 2));
+        assert!(f.command.ends_with("pnpm exec cf auth login"));
+    }
+    #[test]
+    fn install_without_r2() {
+        let (_, done, _, result) = install_from("install-no-r2", "i-no-r2", false);
+        assert_eq!((result.unwrap_err().title.as_str(), done.len()), ("Turn on file storage at Cloudflare first", 3));
+    }
+    #[test]
+    fn install_without_a_workers_dev_name() {
+        let f = install_from("install-no-subdomain", "i-no-subdomain", false).3.unwrap_err();
+        assert_eq!((f.title.as_str(), f.lines.as_str()), ("Pick your workers.dev name first", "https://dash.cloudflare.com/0123456789abcdef/workers/onboarding"));
+    }
+    #[test]
+    fn install_never_deploys_over_an_existing_freshbos() {
+        let (folder, _, _, result) = install_from("install-already-online", "i-online", false);
+        assert_eq!(result.unwrap_err().title, "This Cloudflare account already has Freshbos");
+        assert!(!fs::read_to_string(folder.join("calls.txt")).unwrap().contains("deploy"));
+        // Trying again after this same install got as far as deploying is fine.
+        assert_eq!(install_from("install-already-online", "i-online-retry", true).3, Ok(()));
+    }
+    #[test]
+    fn install_clone_fails() {
+        let folder = temp("i-clone/My Sites/freshbos");
+        fs::create_dir_all(&folder).unwrap();
+        let keys = Keys { encryption: "k".into(), setup: "s".into() };
+        let result = install("/bin/zsh", "/nowhere/freshbos.git", &folder, &temp("i-clone/log"), &keys, false, |_| {});
+        assert_eq!(result.unwrap_err().title, "Freshbos couldn't be downloaded");
+    }
+
+    #[test]
+    fn keys_have_the_documented_sizes_and_the_file_is_private() {
+        let keys = Keys::new().unwrap();
+        assert_eq!((keys.encryption.len(), keys.setup.len()), (44, 32));
+        assert_ne!(keys.setup, Keys::new().unwrap().setup);
+        fs::create_dir_all(temp("private")).unwrap();
+        let file = SecretsFile::write(temp("private/secrets.json"), &keys).unwrap();
+        assert_eq!(fs::metadata(&file.0).unwrap().permissions().mode() & 0o777, 0o600);
+    }
 }

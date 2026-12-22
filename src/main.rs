@@ -2,8 +2,8 @@ mod failure;
 mod project;
 mod run;
 
-use run::Event;
-use slint::{CloseRequestResponse, ComponentHandle, Model, VecModel, Weak};
+use run::{Event, Keys, Step};
+use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -12,55 +12,107 @@ use std::thread;
 
 slint::include_modules!();
 
-fn waiting() -> slint::ModelRc<StepState> {
-    Rc::new(VecModel::from(vec![StepState::Waiting; run::Step::ALL.len()])).into()
+const REPO: &str = "https://github.com/wesbos/freshbos.git";
+
+fn steps(app: &App) -> &'static [Step] {
+    if app.get_installing() { Step::INSTALL } else { Step::UPDATE }
+}
+
+/// Clears the last run and shows the current mode's steps as waiting.
+fn reset(app: &App) {
+    let names: Vec<SharedString> = steps(app).iter().map(|s| s.name().into()).collect();
+    app.set_steps(Rc::new(VecModel::from(vec![StepState::Waiting; names.len()])).into());
+    app.set_step_names(ModelRc::new(VecModel::from(names)));
+    app.set_folder_problem("".into());
+    app.set_failure(FailureText::default());
+    app.set_finished(false);
+    app.set_online(false);
+    app.set_output("".into());
 }
 
 /// Accepts the folder or says why not. A refused folder leaves the current one in place.
 fn use_folder(app: &App, folder: &Path) {
     let result = project::check(folder).and_then(|()| {
-        project::remember(folder).map_err(|e| format!("The app couldn't remember that folder: {e}."))
+        project::remember(folder, &project::data_dir()).map_err(|e| format!("The app couldn't remember that folder: {e}."))
     });
     match result {
         Ok(()) => {
+            app.set_installing(false);
             app.set_folder(folder.display().to_string().into());
-            app.set_folder_problem("".into());
-            app.set_failure(FailureText::default());
-            app.set_finished(false);
-            app.set_output("".into());
-            app.set_steps(waiting());
+            reset(app);
+        }
+        Err(why) => app.set_folder_problem(why.into()),
+    }
+}
+
+/// Gets ready to install into the folder, or says why not. Nothing runs until Install is pressed.
+fn use_new_folder(app: &App, folder: &Path) {
+    let keys = project::check_install(folder)
+        .and_then(|()| Keys::new().map_err(|e| format!("This Mac couldn't make the secret keys: {e}.")));
+    match keys {
+        Ok(keys) => {
+            app.set_installing(true);
+            app.set_folder(folder.display().to_string().into());
+            app.set_encryption_key(keys.encryption.into());
+            app.set_setup_code(keys.setup.into());
+            app.set_deploy_tried(false);
+            app.set_address("".into());
+            reset(app);
         }
         Err(why) => app.set_folder_problem(why.into()),
     }
 }
 
 fn show(app: &App, event: Event) {
+    let set = |step: Step, state: StepState| {
+        if let Some(row) = steps(app).iter().position(|s| *s == step) {
+            app.get_steps().set_row_data(row, state);
+        }
+    };
     match event {
-        Event::Started(step) => app.get_steps().set_row_data(step as usize, StepState::Running),
-        Event::Done(step) => app.get_steps().set_row_data(step as usize, StepState::Done),
+        Event::Started(step) => {
+            if step == Step::Deploy {
+                app.set_deploy_tried(true);
+            }
+            set(step, StepState::Running);
+        }
+        Event::Done(step) => set(step, StepState::Done),
         Event::Output(text) => app.set_output(text.into()),
+        Event::Online(address) => {
+            app.set_address(address.unwrap_or_default().into());
+            app.set_online(true);
+            if let Err(e) = project::remember(Path::new(app.get_folder().as_str()), &project::data_dir()) {
+                app.set_folder_problem(format!("The app couldn't remember this folder: {e}.").into());
+            }
+        }
     }
 }
 
-fn start_update(app: &App) {
+fn start(app: &App) {
     let folder = PathBuf::from(app.get_folder().as_str());
+    let installing = app.get_installing();
     // The folder may have been moved or changed since it was picked.
-    if let Err(why) = project::check(&folder) {
+    if let Err(why) = if installing { project::check_install(&folder) } else { project::check(&folder) } {
         app.set_folder_problem(why.into());
         return;
     }
-    app.set_folder_problem("".into());
-    app.set_failure(FailureText::default());
-    app.set_finished(false);
-    app.set_output("".into());
-    app.set_steps(waiting());
+    reset(app);
     app.set_running(true);
+    let keys = Keys { encryption: app.get_encryption_key().into(), setup: app.get_setup_code().into() };
+    let deploy_tried = app.get_deploy_tried();
+    let repo = app.get_repo().to_string();
     let weak = app.as_weak();
     thread::spawn(move || {
         let log = project::data_dir().join("last-update.log");
-        let result = run::update(&folder, &log, |event| {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let on = |event| {
             let _ = weak.upgrade_in_event_loop(|app| show(&app, event));
-        });
+        };
+        let result = if installing {
+            run::install(&shell, &repo, &folder, &log, &keys, deploy_tried, on)
+        } else {
+            run::update(&shell, &folder, &log, on)
+        };
         let _ = weak.upgrade_in_event_loop(|app| finish(&app, result));
     });
 }
@@ -83,11 +135,11 @@ fn finish(app: &App, result: Result<(), failure::Failure>) {
     });
 }
 
-fn choose_folder(weak: Weak<App>) {
+fn choose_folder(weak: Weak<App>, title: &'static str, then: fn(&App, &Path)) {
     let _ = slint::spawn_local(async move {
-        let picked = rfd::AsyncFileDialog::new().set_title("Choose your Freshbos folder").pick_folder().await;
+        let picked = rfd::AsyncFileDialog::new().set_title(title).pick_folder().await;
         if let (Some(folder), Some(app)) = (picked, weak.upgrade()) {
-            use_folder(&app, folder.path());
+            then(&app, folder.path());
         }
     });
 }
@@ -104,15 +156,26 @@ fn copy(text: &str) {
 fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
     let about = About::new()?;
-    app.set_steps(waiting());
-    if let Some(folder) = project::remembered() {
+    // Freshbos's update script reads the same variable; the stand-ins set it.
+    app.set_repo(std::env::var("FRESHBOS_UPSTREAM_URL").unwrap_or_else(|_| REPO.into()).into());
+    reset(&app);
+    if let Some(folder) = project::remembered(&project::data_dir()) {
         use_folder(&app, &folder);
     }
 
     let weak = app.as_weak();
-    app.on_choose_folder(move || choose_folder(weak.clone()));
+    app.on_choose_folder(move || choose_folder(weak.clone(), "Choose your Freshbos folder", use_folder));
     let weak = app.as_weak();
-    app.on_update(move || start_update(&weak.unwrap()));
+    app.on_choose_new_folder(move || {
+        choose_folder(weak.clone(), "Choose an empty folder for Freshbos", use_new_folder);
+    });
+    let weak = app.as_weak();
+    app.on_saved(move || {
+        let app = weak.unwrap();
+        use_folder(&app, Path::new(app.get_folder().as_str()));
+    });
+    let weak = app.as_weak();
+    app.on_start(move || start(&weak.unwrap()));
     app.on_copy(|text| copy(&text));
     app.on_show_about(move || {
         let _ = about.show();

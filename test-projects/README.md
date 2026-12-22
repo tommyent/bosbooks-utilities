@@ -5,3 +5,7 @@ Each folder looks like Freshbos to the app and holds stub scripts that print and
 For the `missing-*` folders, open the app from Terminal with that folder's fake login shell:
 
     open --env SHELL="$PWD/test-projects/missing-node/shell" "dist/Freshbos Updater.app"
+
+The `install-*` folders are for Install. They bring their own stub `cf`, so the real one is never run. Quit the app, then open it with:
+
+    test-projects/preview-install.sh install-works "dist/Freshbos Updater.app"
