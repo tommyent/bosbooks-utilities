@@ -284,16 +284,17 @@ fn address(output: &str) -> Option<String> {
 /// Installs a new Freshbos into `folder`, which is empty or holds the clone of an earlier try.
 pub fn install(
     shell: &str,
-    repo: &str,
+    repo: Option<&str>,
     folder: &Path,
     log: &Path,
     keys: &Keys,
     on: impl Fn(Event),
 ) -> Result<(), Failure> {
-    let run = Run::new(shell, folder, log, &on)?;
-    if folder.join("package.json").exists() {
+    if repo.is_none() {
         on(Event::Done(Step::Clone));
-    } else {
+    }
+    let run = Run::new(shell, folder, log, &on)?;
+    if let Some(repo) = repo {
         // Finder's own file would make git refuse an otherwise empty folder.
         let _ = fs::remove_file(folder.join(".DS_Store"));
         run.step(Step::Clone, "git", &["clone", repo, "."])?;
@@ -496,7 +497,7 @@ mod tests {
         let keys = Keys { encryption: "test-key".into(), setup: "test-code".into() };
         // The space checks that the secrets file's path reaches deploy in one piece.
         let log = base.join("App Data/last-update.log");
-        let result = install("/bin/zsh", repo.trim(), &folder, &log, &keys, |event| match event {
+        let result = install("/bin/zsh", Some(repo.trim()), &folder, &log, &keys, |event| match event {
             Event::Done(step) => seen.lock().unwrap().0.push(step),
             Event::Online(address) => seen.lock().unwrap().1 = address,
             _ => {}
@@ -548,7 +549,7 @@ mod tests {
         // The second sign-in selects an account that already has Freshbos.
         fs::copy(stand_in("install-already-online/cf/cf.sh"), folder.join("cf/cf.sh")).unwrap();
         let keys = Keys { encryption: "test-key".into(), setup: "test-code".into() };
-        let result = install("/bin/zsh", "", &folder, &temp("i-retry/log"), &keys, |_| {});
+        let result = install("/bin/zsh", None, &folder, &temp("i-retry/log"), &keys, |_| {});
         assert_eq!(result.unwrap_err().title, "This Cloudflare account already has Freshbos");
         let calls = fs::read_to_string(folder.join("calls.txt")).unwrap();
         assert_eq!(calls.matches("deploy --secrets-file").count(), 1);
@@ -558,7 +559,7 @@ mod tests {
         let folder = temp("i-clone/My Sites/freshbos");
         fs::create_dir_all(&folder).unwrap();
         let keys = Keys { encryption: "k".into(), setup: "s".into() };
-        let result = install("/bin/zsh", "/nowhere/freshbos.git", &folder, &temp("i-clone/log"), &keys, |_| {});
+        let result = install("/bin/zsh", Some("/nowhere/freshbos.git"), &folder, &temp("i-clone/log"), &keys, |_| {});
         assert_eq!(result.unwrap_err().title, "Freshbos couldn't be downloaded");
     }
 

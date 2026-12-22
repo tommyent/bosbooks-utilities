@@ -28,11 +28,13 @@ pub fn check(folder: &Path) -> Result<(), String> {
 
 /// Whether a new Freshbos can go into this folder: it's empty, or an earlier install got as far
 /// as downloading into it. Err holds the sentence to show the person.
-pub fn check_install(folder: &Path) -> Result<(), String> {
-    let entries = fs::read_dir(folder).map_err(|e| format!("That folder can't be read: {e}."))?;
+pub fn check_install(folder: &Path, downloaded: bool) -> Result<(), String> {
+    if downloaded {
+        return check(folder);
+    }
+    let mut entries = fs::read_dir(folder).map_err(|e| format!("That folder can't be read: {e}."))?;
     // Finder leaves .DS_Store in folders that look empty.
-    let empty = entries.flatten().all(|entry| entry.file_name() == ".DS_Store");
-    if empty || check(folder).is_ok() {
+    if entries.all(|entry| entry.is_ok_and(|e| e.file_name() == ".DS_Store")) {
         return Ok(());
     }
     Err("That folder isn't empty. Make a new, empty folder for Freshbos and choose that.".into())
@@ -77,9 +79,11 @@ mod tests {
         let empty = env::temp_dir().join(format!("freshbos-updater-tests/{}/empty", std::process::id()));
         fs::create_dir_all(&empty).unwrap();
         fs::write(empty.join(".DS_Store"), "").unwrap();
-        assert_eq!(check_install(&empty), Ok(()));
-        assert_eq!(check_install(&stand_in("install-works")), Ok(()));
-        assert!(check_install(&stand_in("missing-pnpm/bin")).unwrap_err().contains("isn't empty"));
+        assert_eq!(check_install(&empty, false), Ok(()));
+        assert!(check_install(&stand_in("install-works"), false).unwrap_err().contains("isn't empty"));
+        assert_eq!(check_install(&stand_in("install-works"), true), Ok(()));
+        assert!(check_install(&stand_in("not-freshbos"), true).is_err());
+        assert!(check_install(&stand_in("missing-pnpm/bin"), false).unwrap_err().contains("isn't empty"));
     }
 
     #[test]

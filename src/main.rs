@@ -47,7 +47,7 @@ fn use_folder(app: &App, folder: &Path) {
 
 /// Gets ready to install into the folder, or says why not. Nothing runs until Install is pressed.
 fn use_new_folder(app: &App, folder: &Path) {
-    let keys = project::check_install(folder)
+    let keys = project::check_install(folder, false)
         .and_then(|()| Keys::new().map_err(|e| format!("This Mac couldn't make the secret keys: {e}.")));
     match keys {
         Ok(keys) => {
@@ -86,7 +86,8 @@ fn start(app: &App) {
     let folder = PathBuf::from(app.get_folder().as_str());
     let installing = app.get_installing();
     // The folder may have been moved or changed since it was picked.
-    if let Err(why) = if installing { project::check_install(&folder) } else { project::check(&folder) } {
+    let downloaded = installing && app.get_steps().row_data(0) == Some(StepState::Done);
+    if let Err(why) = if installing { project::check_install(&folder, downloaded) } else { project::check(&folder) } {
         app.set_folder_problem(why.into());
         return;
     }
@@ -102,7 +103,7 @@ fn start(app: &App) {
             let _ = weak.upgrade_in_event_loop(|app| show(&app, event));
         };
         let result = if installing {
-            run::install(&shell, &repo, &folder, &log, &keys, on)
+            run::install(&shell, (!downloaded).then_some(repo.as_str()), &folder, &log, &keys, on)
         } else {
             run::update(&shell, &folder, &log, on)
         };
