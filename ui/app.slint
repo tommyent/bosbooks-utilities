@@ -1,4 +1,4 @@
-import { AboutSlint, Button, Palette, Spinner, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
+import { AboutSlint, Button, Palette, ScrollView, Spinner, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
 
 export enum StepState { waiting, running, done, failed }
 
@@ -125,120 +125,125 @@ export component App inherits Window {
         }
     }
 
-    VerticalLayout {
-        padding: 20px;
-        spacing: 14px;
+    // Everything scrolls, so nothing is out of reach in a small window.
+    ScrollView {
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, page.min-height);
+        page := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
 
-        HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 2px;
-                Text { text: root.installing ? "Install Freshbos here" : "Your Freshbos folder"; font-weight: 600; }
-                Text {
-                    text: root.folder == "" ? "Choose the folder you installed Freshbos into, or install it." : root.folder;
-                    overflow: elide;
-                    opacity: 0.75;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: root.installing ? "Install Freshbos here" : "Your Freshbos folder"; font-weight: 600; }
+                    Text {
+                        text: root.folder == "" ? "Choose the folder you installed Freshbos into, or install it." : root.folder;
+                        overflow: elide;
+                        opacity: 0.75;
+                    }
+                }
+                if root.folder == "": VerticalLayout {
+                    alignment: center;
+                    Button { text: "Install Freshbos…"; clicked => { root.choose-new-folder(); } }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: root.folder == "" ? "Choose…" : "Change…";
+                        enabled: !root.running;
+                        clicked => { root.choose-folder(); }
+                    }
                 }
             }
-            if root.folder == "": VerticalLayout {
-                alignment: center;
-                Button { text: "Install Freshbos…"; clicked => { root.choose-new-folder(); } }
+            if root.folder-problem != "": Text {
+                text: root.folder-problem;
+                color: #d43c32;
+                wrap: word-wrap;
             }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    text: root.folder == "" ? "Choose…" : "Change…";
-                    enabled: !root.running;
-                    clicked => { root.choose-folder(); }
+
+            if root.installing && !root.online: Text {
+                text: "This downloads Freshbos from " + root.repo + " and puts it online in your Cloudflare account.";
+                wrap: word-wrap;
+            }
+            if !root.online: Button {
+                text: root.installing ? (root.running ? "Installing…" : "Install") : (root.running ? "Updating…" : "Update");
+                primary: true;
+                enabled: root.folder != "" && !root.running;
+                clicked => { root.start(); }
+            }
+
+            for state[i] in root.steps: StepRow {
+                name: root.step-names[i];
+                state: state;
+            }
+
+            if root.installing && root.running && root.steps[2] == StepState.running: Text {
+                text: "If a Cloudflare page opens in your browser, approve the sign-in there within 5 minutes.";
+                wrap: word-wrap;
+            }
+
+            if root.online: Rectangle {
+                background: Palette.alternate-background;
+                border-radius: 8px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    Text { text: "Freshbos is online. Save these now."; font-weight: 700; font-size: 15px; wrap: word-wrap; }
+                    Text { text: "This app doesn't keep the code or the key, so put them in your password manager."; wrap: word-wrap; }
+                    if root.address != "": Text { text: "Its address. Open it to finish setting up."; font-weight: 600; }
+                    if root.address != "": CopyRow { text: root.address; copy => { root.copy(self.text); } }
+                    Text { text: "Setup code. The setup page asks for it."; font-weight: 600; }
+                    CopyRow { text: root.setup-code; copy => { root.copy(self.text); } }
+                    Text { text: "Encryption key. Without it, the settings Freshbos saves can't be read."; font-weight: 600; wrap: word-wrap; }
+                    CopyRow { text: root.encryption-key; copy => { root.copy(self.text); } }
+                    if !root.running: HorizontalLayout {
+                        alignment: end;
+                        Button { text: "I saved them"; primary: true; clicked => { root.saved(); } }
+                    }
                 }
             }
-        }
-        if root.folder-problem != "": Text {
-            text: root.folder-problem;
-            color: #d43c32;
-            wrap: word-wrap;
-        }
 
-        if root.installing && !root.online: Text {
-            text: "This downloads Freshbos from " + root.repo + " and puts it online in your Cloudflare account.";
-            wrap: word-wrap;
-        }
-        if !root.online: Button {
-            text: root.installing ? (root.running ? "Installing…" : "Install") : (root.running ? "Updating…" : "Update");
-            primary: true;
-            enabled: root.folder != "" && !root.running;
-            clicked => { root.start(); }
-        }
+            if root.finished && !root.installing: Text {
+                text: "Freshbos is updated and online.";
+                color: #2a9d4a;
+                font-weight: 600;
+            }
 
-        for state[i] in root.steps: StepRow {
-            name: root.step-names[i];
-            state: state;
-        }
-
-        if root.installing && root.running && root.steps[2] == StepState.running: Text {
-            text: "If a Cloudflare page opens in your browser, approve the sign-in there within 5 minutes.";
-            wrap: word-wrap;
-        }
-
-        if root.online: Rectangle {
-            background: Palette.alternate-background;
-            border-radius: 8px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
-                Text { text: "Freshbos is online. Save these now."; font-weight: 700; font-size: 15px; wrap: word-wrap; }
-                Text { text: "This app doesn't keep the code or the key, so put them in your password manager."; wrap: word-wrap; }
-                if root.address != "": Text { text: "Its address. Open it to finish setting up."; font-weight: 600; }
-                if root.address != "": CopyRow { text: root.address; copy => { root.copy(self.text); } }
-                Text { text: "Setup code. The setup page asks for it."; font-weight: 600; }
-                CopyRow { text: root.setup-code; copy => { root.copy(self.text); } }
-                Text { text: "Encryption key. Without it, the settings Freshbos saves can't be read."; font-weight: 600; wrap: word-wrap; }
-                CopyRow { text: root.encryption-key; copy => { root.copy(self.text); } }
-                if !root.running: HorizontalLayout {
-                    alignment: end;
-                    Button { text: "I saved them"; primary: true; clicked => { root.saved(); } }
+            if root.failure.title != "": Rectangle {
+                background: Palette.alternate-background;
+                border-radius: 8px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    Text { text: root.failure.title; font-weight: 700; font-size: 15px; wrap: word-wrap; }
+                    Text { text: root.failure.message; wrap: word-wrap; }
+                    if root.failure.lines != "": Text {
+                        text: root.failure.lines;
+                        font-family: "Menlo";
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                    if root.failure.command != "": CopyRow {
+                        text: root.failure.command;
+                        copy => { root.copy(self.text); }
+                    }
                 }
             }
-        }
 
-        if root.finished && !root.installing: Text {
-            text: "Freshbos is updated and online.";
-            color: #2a9d4a;
-            font-weight: 600;
-        }
-
-        if root.failure.title != "": Rectangle {
-            background: Palette.alternate-background;
-            border-radius: 8px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
-                Text { text: root.failure.title; font-weight: 700; font-size: 15px; wrap: word-wrap; }
-                Text { text: root.failure.message; wrap: word-wrap; }
-                if root.failure.lines != "": Text {
-                    text: root.failure.lines;
-                    font-family: "Menlo";
-                    font-size: 11px;
-                    wrap: word-wrap;
-                }
-                if root.failure.command != "": CopyRow {
-                    text: root.failure.command;
-                    copy => { root.copy(self.text); }
-                }
+            show-output := Switch { text: "Show what the commands print"; }
+            if show-output.checked: TextEdit {
+                text: root.output;
+                read-only: true;
+                font-family: "Menlo";
+                font-size: 11px;
+                vertical-stretch: 1;
+                min-height: 140px;
             }
+            if !show-output.checked: Rectangle { vertical-stretch: 1; }
         }
-
-        show-output := Switch { text: "Show what the commands print"; }
-        if show-output.checked: TextEdit {
-            text: root.output;
-            read-only: true;
-            font-family: "Menlo";
-            font-size: 11px;
-            vertical-stretch: 1;
-            min-height: 140px;
-        }
-        if !show-output.checked: Rectangle { vertical-stretch: 1; }
     }
 }
