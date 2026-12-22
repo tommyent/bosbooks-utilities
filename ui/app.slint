@@ -1,0 +1,162 @@
+import { AboutSlint, Button, LineEdit, Palette, ScrollView, Spinner, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
+
+export enum StepState { waiting, running, done, failed }
+
+export struct FailureText {
+    title: string,
+    message: string,
+    command: string,
+    lines: string,
+}
+
+component StepRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <StepState> state;
+    spacing: 10px;
+    Rectangle {
+        width: 18px;
+        if root.state == StepState.running: Spinner {
+            width: 16px;
+            height: 16px;
+            indeterminate: true;
+        }
+        if root.state != StepState.running: Text {
+            text: root.state == StepState.done ? "✓" : root.state == StepState.failed ? "×" : "○";
+            color: root.state == StepState.done ? #2a9d4a : root.state == StepState.failed ? #d43c32 : Palette.foreground;
+            font-weight: 700;
+        }
+    }
+    Text {
+        text: root.name;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.state == StepState.done ? "Done" : root.state == StepState.failed ? "Failed" : root.state == StepState.running ? "Running…" : "Waiting";
+        vertical-alignment: center;
+        opacity: 0.7;
+    }
+}
+
+export component About inherits Window {
+    title: "About Freshbos Updater";
+    width: 340px;
+    VerticalBox {
+        Text { text: "Freshbos Updater"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+        Text { text: "Version 0.1.0"; horizontal-alignment: center; }
+        AboutSlint { height: 130px; }
+    }
+}
+
+export component App inherits Window {
+    title: "Freshbos Updater";
+    preferred-width: 580px;
+    preferred-height: 560px;
+    min-width: 460px;
+    min-height: 420px;
+
+    in property <string> folder;
+    in property <string> folder-problem;
+    in property <[StepState]> steps;
+    in property <bool> running;
+    in property <bool> finished;
+    in property <FailureText> failure;
+    in property <string> output;
+    property <[string]> step-names: ["Get the latest Freshbos", "Install what it needs", "Put it online"];
+
+    callback choose-folder();
+    callback update();
+    callback copy(string);
+    callback show-about();
+
+    MenuBar {
+        Menu {
+            title: "Help";
+            MenuItem { title: "About Freshbos Updater"; activated => { root.show-about(); } }
+        }
+    }
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: "Your Freshbos folder"; font-weight: 600; }
+                Text {
+                    text: root.folder == "" ? "Choose the folder you installed Freshbos into." : root.folder;
+                    overflow: elide;
+                    opacity: 0.75;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: root.folder == "" ? "Choose…" : "Change…";
+                    enabled: !root.running;
+                    clicked => { root.choose-folder(); }
+                }
+            }
+        }
+        if root.folder-problem != "": Text {
+            text: root.folder-problem;
+            color: #d43c32;
+            wrap: word-wrap;
+        }
+
+        Button {
+            text: root.running ? "Updating…" : "Update";
+            primary: true;
+            enabled: root.folder != "" && !root.running;
+            clicked => { root.update(); }
+        }
+
+        for state[i] in root.steps: StepRow {
+            name: root.step-names[i];
+            state: state;
+        }
+
+        if root.finished: Text {
+            text: "Freshbos is updated and online.";
+            color: #2a9d4a;
+            font-weight: 600;
+        }
+
+        if root.failure.title != "": Rectangle {
+            background: Palette.alternate-background;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                Text { text: root.failure.title; font-weight: 700; font-size: 15px; wrap: word-wrap; }
+                Text { text: root.failure.message; wrap: word-wrap; }
+                if root.failure.lines != "": Text {
+                    text: root.failure.lines;
+                    font-family: "Menlo";
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                if root.failure.command != "": HorizontalLayout {
+                    spacing: 8px;
+                    LineEdit { text: root.failure.command; read-only: true; horizontal-stretch: 1; }
+                    Button { text: "Copy"; clicked => { root.copy(root.failure.command); } }
+                }
+            }
+        }
+
+        show-output := Switch { text: "Show what the commands print"; }
+        if show-output.checked: TextEdit {
+            text: root.output;
+            read-only: true;
+            font-family: "Menlo";
+            font-size: 11px;
+            vertical-stretch: 1;
+            min-height: 140px;
+        }
+        if !show-output.checked: Rectangle { vertical-stretch: 1; }
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "freshbos",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "update:freshbos": "sh update.sh",
+    "deploy": "sh deploy.sh"
+  }
+}

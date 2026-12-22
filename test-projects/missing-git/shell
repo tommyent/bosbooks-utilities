@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for the login shell of a Mac without git: called as `shell -ilc <command>`.
+here=$(cd "$(/usr/bin/dirname "$0")" && pwd)
+PATH="$here/bin" exec /bin/sh -c "$2"
