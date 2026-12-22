@@ -55,7 +55,6 @@ fn use_new_folder(app: &App, folder: &Path) {
             app.set_folder(folder.display().to_string().into());
             app.set_encryption_key(keys.encryption.into());
             app.set_setup_code(keys.setup.into());
-            app.set_deploy_tried(false);
             app.set_address("".into());
             reset(app);
         }
@@ -70,12 +69,7 @@ fn show(app: &App, event: Event) {
         }
     };
     match event {
-        Event::Started(step) => {
-            if step == Step::Deploy {
-                app.set_deploy_tried(true);
-            }
-            set(step, StepState::Running);
-        }
+        Event::Started(step) => set(step, StepState::Running),
         Event::Done(step) => set(step, StepState::Done),
         Event::Output(text) => app.set_output(text.into()),
         Event::Online(address) => {
@@ -99,7 +93,6 @@ fn start(app: &App) {
     reset(app);
     app.set_running(true);
     let keys = Keys { encryption: app.get_encryption_key().into(), setup: app.get_setup_code().into() };
-    let deploy_tried = app.get_deploy_tried();
     let repo = app.get_repo().to_string();
     let weak = app.as_weak();
     thread::spawn(move || {
@@ -109,7 +102,7 @@ fn start(app: &App) {
             let _ = weak.upgrade_in_event_loop(|app| show(&app, event));
         };
         let result = if installing {
-            run::install(&shell, &repo, &folder, &log, &keys, deploy_tried, on)
+            run::install(&shell, &repo, &folder, &log, &keys, on)
         } else {
             run::update(&shell, &folder, &log, on)
         };

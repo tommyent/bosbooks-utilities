@@ -282,14 +282,12 @@ fn address(output: &str) -> Option<String> {
 }
 
 /// Installs a new Freshbos into `folder`, which is empty or holds the clone of an earlier try.
-/// `deploy_tried` says an earlier try with these same keys got as far as deploying.
 pub fn install(
     shell: &str,
     repo: &str,
     folder: &Path,
     log: &Path,
     keys: &Keys,
-    deploy_tried: bool,
     on: impl Fn(Event),
 ) -> Result<(), Failure> {
     let run = Run::new(shell, folder, log, &on)?;
@@ -314,25 +312,23 @@ pub fn install(
     // Deploying over a Freshbos that is already online would replace its encryption key, and its
     // saved settings could never be read again. So deploy only when Cloudflare says that no such
     // Worker exists (its code 10007).
-    if !deploy_tried {
-        let out = run.quiet("pnpm", &["exec", "cf", "workers", "secrets", "list"]).map_err(broke)?;
-        let text = plain(&[out.stdout, out.stderr].concat());
-        if out.status.success() {
-            return Err(failure(
-                "This Cloudflare account already has Freshbos",
-                "Installing again would lock the Freshbos that is already online out of its saved settings, so nothing was put online. To update it, choose its folder with Change… and press Update. If it's left from an install that never finished, delete the Worker named freshbos in the Cloudflare dashboard, then try again.",
-                String::new(),
-            ));
-        }
-        if !text.contains("10007") {
-            let mut f = failure(
-                "The app couldn't check your Cloudflare account",
-                "Before installing, the app makes sure no Freshbos is online there already. That check failed, so nothing was put online. These are the last lines it printed:",
-                String::new(),
-            );
-            f.lines = last_lines(&text);
-            return Err(f);
-        }
+    let out = run.quiet("pnpm", &["exec", "cf", "workers", "secrets", "list"]).map_err(broke)?;
+    let text = plain(&[out.stdout, out.stderr].concat());
+    if out.status.success() {
+        return Err(failure(
+            "This Cloudflare account already has Freshbos",
+            "Installing again would lock the Freshbos that is already online out of its saved settings, so nothing was put online. To update it, choose its folder with Change… and press Update. If it's left from an install that never finished, delete the Worker named freshbos in the Cloudflare dashboard, then try again.",
+            String::new(),
+        ));
+    }
+    if !text.contains("10007") {
+        let mut f = failure(
+            "The app couldn't check your Cloudflare account",
+            "Before installing, the app makes sure no Freshbos is online there already. That check failed, so nothing was put online. These are the last lines it printed:",
+            String::new(),
+        );
+        f.lines = last_lines(&text);
+        return Err(f);
     }
 
     let secrets = SecretsFile::write(log.with_file_name("first-deploy-secrets.json"), keys).map_err(broke)?;
@@ -487,7 +483,7 @@ mod tests {
 
     /// Installs from a bare repo made from a stand-in, into a folder two levels down. Returns the
     /// folder, the steps done, the address and the result.
-    fn install_from(name: &str, folder_name: &str, deploy_tried: bool) -> (PathBuf, Vec<Step>, Option<String>, Result<(), Failure>) {
+    fn install_from(name: &str, folder_name: &str) -> (PathBuf, Vec<Step>, Option<String>, Result<(), Failure>) {
         let base = temp(folder_name);
         let folder = base.join("My Sites/freshbos");
         fs::create_dir_all(&folder).unwrap();
@@ -500,7 +496,7 @@ mod tests {
         let keys = Keys { encryption: "test-key".into(), setup: "test-code".into() };
         // The space checks that the secrets file's path reaches deploy in one piece.
         let log = base.join("App Data/last-update.log");
-        let result = install("/bin/zsh", repo.trim(), &folder, &log, &keys, deploy_tried, |event| match event {
+        let result = install("/bin/zsh", repo.trim(), &folder, &log, &keys, |event| match event {
             Event::Done(step) => seen.lock().unwrap().0.push(step),
             Event::Online(address) => seen.lock().unwrap().1 = address,
             _ => {}
@@ -513,7 +509,7 @@ mod tests {
     /// The stand-in's deploy itself fails unless it gets a private file with both secrets.
     #[test]
     fn install_works() {
-        let (folder, done, address, result) = install_from("install-works", "i-works", false);
+        let (folder, done, address, result) = install_from("install-works", "i-works");
         assert_eq!((done, result), (Step::INSTALL.to_vec(), Ok(())));
         assert_eq!(address.as_deref(), Some("https://freshbos.stand-in.workers.dev"));
         assert_eq!(crate::project::check(&folder), Ok(()));
@@ -524,35 +520,45 @@ mod tests {
     }
     #[test]
     fn install_signed_out() {
-        let (_, done, _, result) = install_from("install-signed-out", "i-signed-out", false);
+        let (_, done, _, result) = install_from("install-signed-out", "i-signed-out");
         let f = result.unwrap_err();
         assert_eq!((f.title.as_str(), done.len()), ("You need to sign in to Cloudflare", 2));
         assert!(f.command.ends_with("pnpm exec cf auth login"));
     }
     #[test]
     fn install_without_r2() {
-        let (_, done, _, result) = install_from("install-no-r2", "i-no-r2", false);
+        let (_, done, _, result) = install_from("install-no-r2", "i-no-r2");
         assert_eq!((result.unwrap_err().title.as_str(), done.len()), ("Turn on file storage at Cloudflare first", 3));
     }
     #[test]
     fn install_without_a_workers_dev_name() {
-        let f = install_from("install-no-subdomain", "i-no-subdomain", false).3.unwrap_err();
+        let f = install_from("install-no-subdomain", "i-no-subdomain").3.unwrap_err();
         assert_eq!((f.title.as_str(), f.lines.as_str()), ("Pick your workers.dev name first", "https://dash.cloudflare.com/0123456789abcdef/workers/onboarding"));
     }
     #[test]
     fn install_never_deploys_over_an_existing_freshbos() {
-        let (folder, _, _, result) = install_from("install-already-online", "i-online", false);
+        let (folder, _, _, result) = install_from("install-already-online", "i-online");
         assert_eq!(result.unwrap_err().title, "This Cloudflare account already has Freshbos");
         assert!(!fs::read_to_string(folder.join("calls.txt")).unwrap().contains("deploy"));
-        // Trying again after this same install got as far as deploying is fine.
-        assert_eq!(install_from("install-already-online", "i-online-retry", true).3, Ok(()));
+    }
+    #[test]
+    fn install_rechecks_after_signing_in_again() {
+        let (folder, _, _, result) = install_from("install-no-r2", "i-retry");
+        assert_eq!(result.unwrap_err().title, "Turn on file storage at Cloudflare first");
+        // The second sign-in selects an account that already has Freshbos.
+        fs::copy(stand_in("install-already-online/cf/cf.sh"), folder.join("cf/cf.sh")).unwrap();
+        let keys = Keys { encryption: "test-key".into(), setup: "test-code".into() };
+        let result = install("/bin/zsh", "", &folder, &temp("i-retry/log"), &keys, |_| {});
+        assert_eq!(result.unwrap_err().title, "This Cloudflare account already has Freshbos");
+        let calls = fs::read_to_string(folder.join("calls.txt")).unwrap();
+        assert_eq!(calls.matches("deploy --secrets-file").count(), 1);
     }
     #[test]
     fn install_clone_fails() {
         let folder = temp("i-clone/My Sites/freshbos");
         fs::create_dir_all(&folder).unwrap();
         let keys = Keys { encryption: "k".into(), setup: "s".into() };
-        let result = install("/bin/zsh", "/nowhere/freshbos.git", &folder, &temp("i-clone/log"), &keys, false, |_| {});
+        let result = install("/bin/zsh", "/nowhere/freshbos.git", &folder, &temp("i-clone/log"), &keys, |_| {});
         assert_eq!(result.unwrap_err().title, "Freshbos couldn't be downloaded");
     }
 
