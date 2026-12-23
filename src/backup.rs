@@ -139,7 +139,7 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
         return Err(failure(
             "This Freshbos already has a backup code",
             "It may belong to a scheduled backup, so the app left it alone and made no backup. To make one with that code, paste this into Terminal with the code in place of CODE. The backup goes into the backups folder in your Freshbos folder.",
-            in_folder(folder, &format!("env FRESHBOS_BUSINESS= {CODE}=CODE pnpm run backup --url {site}")),
+            in_folder(folder, &format!("env FRESHBOS_BUSINESS= {CODE}=CODE pnpm run backup --url {site} --dest ./backups")),
         ));
     }
     fs::write(&note, folder.as_os_str().as_encoded_bytes()).map_err(broke)?;
@@ -271,8 +271,16 @@ mod tests {
         fs::write(folder.join("secret.json"), "theirs").unwrap();
         let f = back_up(&folder, &site).result.unwrap_err();
         assert_eq!(f.title, "This Freshbos already has a backup code");
-        assert!(f.command.contains("FRESHBOS_BUSINESS= "));
         assert_eq!(fs::read_to_string(folder.join("secret.json")).unwrap(), "theirs");
+        let manual = f.command.replace("BACKUP_TOKEN=CODE", "BACKUP_TOKEN=theirs");
+        let result = Command::new("/bin/sh")
+            .args(["-c", &manual])
+            .env("FRESHBOS_BUSINESS", "biz_1234567890")
+            .env("FRESHBOS_BACKUP_DIR", "elsewhere")
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        assert!(folder.join("backups/freshbos-stand-in").is_dir());
     }
 
     #[test]
