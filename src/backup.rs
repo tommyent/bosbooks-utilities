@@ -69,7 +69,7 @@ fn has_code(run: &Run) -> Result<bool, Failure> {
 /// Removes the code, and then the note that says this app added it.
 fn remove_code(run: &Run, note: &Path) -> Result<(), Failure> {
     let (_, ok, _) = run.command("pnpm", &["exec", "cf", "workers", "secrets", "delete", CODE, "--force"])?;
-    if ok || !has_code(run)? {
+    if ok || matches!(has_code(run), Ok(false)) {
         let _ = fs::remove_file(note);
         return Ok(());
     }
@@ -293,6 +293,18 @@ mod tests {
         let seen = back_up(&folder, &site);
         assert_eq!(seen.result.unwrap_err().title, "The backup code is still on your Freshbos");
         assert!(seen.saved.is_some());
+        assert!(folder.with_file_name("App Data").join("backup-code-added").exists());
+    }
+
+    #[test]
+    fn losing_the_connection_after_saving_reports_cleanup_instead_of_no_backup() {
+        let (folder, site) = stand_in("b-offline");
+        fs::write(folder.join("offline"), "").unwrap();
+        let seen = back_up(&folder, &site);
+        assert!(seen.saved.is_some());
+        let f = seen.result.unwrap_err();
+        assert!(!f.message.contains("No backup was made"), "{f:?}");
+        assert!(f.command.contains("secrets delete BACKUP_TOKEN"));
         assert!(folder.with_file_name("App Data").join("backup-code-added").exists());
     }
 

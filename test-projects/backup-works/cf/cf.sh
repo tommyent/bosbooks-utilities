@@ -2,6 +2,7 @@
 # Stand-in for Cloudflare's cf. It contacts nothing, keeps the Worker's backup code in secret.json,
 # and notes each call in calls.txt. A file named "keep" makes removing the code fail.
 echo "cf $*" >> calls.txt
+if [ -e offline ] && [ -e secret.json ]; then echo "connection lost" >&2; exit 1; fi
 case "$*" in
   "workers secrets list") echo SETTINGS_ENCRYPTION_KEY; [ ! -e secret.json ] || echo BACKUP_TOKEN ;;
   "workers secrets bulk-edit --file "*)
