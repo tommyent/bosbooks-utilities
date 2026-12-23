@@ -9,11 +9,15 @@ app="$out/Contents"
 MACOSX_DEPLOYMENT_TARGET=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' scripts/Info.plist)
 export MACOSX_DEPLOYMENT_TARGET
 cargo build --release
-mkdir -p "$app/MacOS" "$app/Resources/tools"
+mkdir -p "$app/MacOS" "$app/Resources/tools" "$app/Frameworks"
 rsync -a --delete tools/app/ "$app/Resources/tools/"
 # Node's own signature allows debuggers to attach, which Apple doesn't notarize.
 codesign --force --sign - --options runtime --entitlements scripts/Node.entitlements "$app/Resources/tools/node/bin/node"
+# Only sandboxed apps need its XPC services.
+rsync -a --delete --delete-excluded --exclude XPCServices tools/sparkle/Sparkle.framework "$app/Frameworks/"
+codesign --force --sign - "$app/Frameworks/Sparkle.framework"
 cp LICENSE "$app/Resources/LICENSE.txt"
+cp tools/sparkle/LICENSE "$app/Resources/SPARKLE-LICENSE.txt"
 python3 -I scripts/libraries.py > "$app/Resources/LIBRARIES.txt"
 cp scripts/Info.plist "$app/Info.plist"
 # Absolute paths: actool can resolve a relative one against another folder.

@@ -47,6 +47,9 @@ Name: "{autoprograms}\Freshbos Utilities"; Filename: "{app}\freshbos-utilities.e
 Filename: "{app}\freshbos-utilities.exe"; Description: "{cm:LaunchProgram,Freshbos Utilities}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+var
+  Relaunch: String;
+
 // Freshbos's build tool and Cloudflare's runtime need Microsoft's Visual C++ runtime, at least as new as the
 // compiler that built them (14.52 for Freshbos v0.8.25). Microsoft lets only licensed Visual Studio users pass
 // it on, so a PC without it gets it from Microsoft.
@@ -77,6 +80,9 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
+  // The app's own updater passes /RELAUNCH=1.
+  if ExpandConstant('{param:RELAUNCH|0}') = '1' then
+    Relaunch := ExpandConstant('{app}\freshbos-utilities.exe');
   if HasRuntime then exit;
   try
     DownloadTemporaryFile(RuntimeUrl, 'vc_redist.x64.exe', '', nil);
@@ -87,4 +93,13 @@ begin
   Exec(ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /norestart', '', SW_SHOW, ewWaitUntilTerminated, Code);
   if not HasRuntime then
     Result := 'Freshbos Utilities needs the Microsoft Visual C++ runtime. Run Setup again to install it.';
+end;
+
+// The app closed itself to be updated, so it opens again, also when the update failed.
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if (Relaunch <> '') and FileExists(Relaunch) then
+    Exec(Relaunch, '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;

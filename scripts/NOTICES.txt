@@ -7,3 +7,5 @@ Node.js 26.15.1, MIT and others: see node/LICENSE
   Source: https://github.com/nodejs/node/tree/v26.15.1
 pnpm 12.29.0, MIT
   Source: https://github.com/pnpm/pnpm/tree/v12.29.0
+Sparkle 2.11.1, MIT and others: see ../SPARKLE-LICENSE.txt, left out: its XPC services
+  Source: https://github.com/sparkle-project/Sparkle/tree/2.11.1

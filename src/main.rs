@@ -6,12 +6,21 @@ mod failure;
 mod os;
 mod project;
 mod run;
+#[cfg(target_os = "macos")]
+mod sparkle;
+#[cfg(any(windows, test))]
+mod updates;
 
 use run::{Event, Keys, Step};
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::thread;
+
+#[cfg(target_os = "macos")]
+use sparkle::Updater;
+#[cfg(windows)]
+use updates::Updater;
 
 slint::include_modules!();
 
@@ -213,6 +222,7 @@ fn short(text: &str, home: &str) -> String {
 fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
     let about = About::new()?;
+    about.set_version(env!("CARGO_PKG_VERSION").into());
     // Windows has no short name for the home folder that people know.
     let home = if cfg!(windows) { String::new() } else { os::home().display().to_string() };
     app.on_short(move |text| short(&text, &home).into());
@@ -277,6 +287,12 @@ fn main() -> Result<(), slint::PlatformError> {
             CloseRequestResponse::HideWindow
         }
     });
+    if let Some(updater) = Updater::start(&app).map(Rc::new) {
+        app.set_updatable(true);
+        let checking = updater.clone();
+        app.on_check_for_updates(move || checking.check());
+        app.on_busy_changed(move |busy| updater.busy(busy));
+    }
     app.run()
 }
 

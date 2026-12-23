@@ -8,7 +8,7 @@ An app for Mac and Windows that installs [Freshbos](https://github.com/wesbos/fr
 
 **[Download for Mac](https://github.com/tommyent/freshbos-utilities/releases/latest)**: macOS 13.5 or later, Apple silicon.
 
-**[Download for Windows](https://github.com/tommyent/freshbos-utilities/releases/tag/windows-v0.2.0)**: 64-bit Windows 10 version 22H2 or Windows 11, including Windows 11 on ARM.
+**[Download for Windows](https://github.com/tommyent/freshbos-utilities/releases/tag/windows-v0.3.0)**: 64-bit Windows 10 version 22H2 or Windows 11, including Windows 11 on ARM.
 
 There is nothing else to set up. The app brings the tools Freshbos needs (Git, Node.js and pnpm) and leaves any copies already on your computer alone.
 
@@ -67,15 +67,15 @@ It keeps the folder you chose, your Freshbos address and the output of the last 
 2. Open it and drag Freshbos Utilities to Applications.
 3. Open it from Applications. When macOS asks whether to open an app downloaded from the internet, choose **Open**.
 
-To update the app itself, download the latest disk image and replace the copy in Applications.
+The app updates itself: it asks once whether to look for new versions on its own, and **Help → Check for Updates…** looks right away. Version 0.2.0 can't yet, so replace that one by hand.
 
 ### Windows
 
-1. Download `Freshbos-Utilities-Windows-0.2.0-Setup.exe` from [the Windows release](https://github.com/tommyent/freshbos-utilities/releases/tag/windows-v0.2.0).
+1. Download `Freshbos-Utilities-Windows-0.3.0-Setup.exe` from [the Windows release](https://github.com/tommyent/freshbos-utilities/releases/tag/windows-v0.3.0).
 2. Open it. The app isn't signed, so if Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway**.
 3. Open Freshbos Utilities from the Start menu.
 
-Setup installs for your account only. If your PC doesn't have the Microsoft Visual C++ runtime that Freshbos's tools need, Setup first downloads it from Microsoft and opens its installer, which asks for an administrator. To update the app, run the newer Setup. To remove it, use **Settings → Apps → Installed apps**.
+Setup installs for your account only. If your PC doesn't have the Microsoft Visual C++ runtime that Freshbos's tools need, Setup first downloads it from Microsoft and opens its installer, which asks for an administrator. The app updates itself: it asks once whether to look for new versions each time it opens, and **Help → Check for Updates…** looks right away. Version 0.2.0 can't yet, so run the newer Setup over that one. To remove it, use **Settings → Apps → Installed apps**.
 
 ## Build from source
 

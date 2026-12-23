@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Release build of a Mac app shipped outside the App Store: a Developer ID signature with the hardened runtime,
-# a notarized, stapled app inside a notarized, stapled DMG, its checksum and a manifest in .build/release.XXXXXX.
+# a notarized, stapled app inside a notarized, stapled DMG, its checksum, Sparkle's feed and a manifest in
+# .build/release.XXXXXX.
 # Fails closed: it exits non-zero unless Apple accepts both submissions and Gatekeeper accepts the app and the DMG.
 # Needs one "Developer ID Application" identity in the Keychain (DEVELOPER_ID picks one when there are several)
 # and a notarytool keychain profile (NOTARY_PROFILE, default "notary").
@@ -13,9 +14,11 @@ cd "$(dirname "$0")/.."
 
 # --- this project: edit this block ---
 NAME="Freshbos Utilities"                   # the app and its program; the DMG is Freshbos-Utilities-<version>.dmg
-INPUTS=(src ui scripts build.rs Cargo.toml Cargo.lock AppIcon.icon LICENSE)   # what a release is built from: all of it must be committed
+INPUTS=(src ui scripts docs/releases build.rs Cargo.toml Cargo.lock AppIcon.icon LICENSE)   # what a release is built from: all of it must be committed
 ENTITLEMENTS=                             # the app's .entitlements file, or empty for none
 NEEDS=()                                  # entitlements the app must carry, e.g. (com.apple.security.device.audio-input)
+KEY_ACCOUNT=com.tommyent.freshbos-utilities   # the Keychain account of the key that signs updates
+REPO=https://github.com/tommyent/freshbos-utilities
 build() {                                 # $1: where the built app must end up
     scripts/bundle.sh "$1"
 }
@@ -54,6 +57,14 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIS
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
 # The deployment target: the oldest macOS the code builds for, never the newest one the Macs run.
 MINOS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST")" || fail "Info.plist has no LSMinimumSystemVersion"
+# Sparkle compares CFBundleVersion, not the version people read. 0.2.0 was 2, before there was a feed.
+LIVE="$(git show origin/gh-pages:appcast.xml 2>/dev/null | sed -n 's:.*<sparkle\:version>\([0-9]*\)<.*:\1:p' | head -1)" || true
+(( BUILD > ${LIVE:-2} )) || fail "CFBundleVersion is $BUILD and must be above the published ${LIVE:-2}"
+NOTES="docs/releases/v$VERSION.md"
+[[ -s "$NOTES" ]] || fail "write the release notes first: $NOTES"
+# An update signed with another key is refused by every installed copy.
+[[ "$(tools/sparkle/bin/generate_keys --account "$KEY_ACCOUNT" -p)" == "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$PLIST")" ]] \
+    || fail "SUPublicEDKey in Info.plist is not the public half of the Keychain's $KEY_ACCOUNT key"
 # macOS draws an app in the look of the SDK its binary names (none of Liquid Glass below 26), and SwiftPM names
 # the deployment target there. The build records the real one before signing: Pulse's scripts/stamp-sdk.sh.
 SDK="$(xcrun --show-sdk-version)"
@@ -135,10 +146,24 @@ xcrun stapler validate "$DMG"
 gatekeeper --type open --context context:primary-signature "$DMG"
 
 (cd "$OUT" && shasum -a 256 "${DMG:t}" > "${DMG:t}.sha256")
+
+# Sparkle's feed. It goes to the gh-pages branch once the DMG is on its release.
+mkdir "$OUT/feed"
+cp "$DMG" "$OUT/feed/"
+sed '/^## /,$d' "$NOTES" > "$OUT/feed/${DMG:t:r}.md"   # what's new, without how to install
+tools/sparkle/bin/generate_appcast --account "$KEY_ACCOUNT" --maximum-deltas 0 --embed-release-notes \
+    --download-url-prefix "$REPO/releases/download/v$VERSION/" --link "$REPO" "$OUT/feed"
+APPCAST="$(<"$OUT/feed/appcast.xml")"
+for want in "<sparkle:version>$BUILD</sparkle:version>" "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" \
+    "<sparkle:minimumSystemVersion>$MINOS</sparkle:minimumSystemVersion>" "url=\"$REPO/releases/download/v$VERSION/${DMG:t}\"" \
+    "length=\"$(stat -f %z "$DMG")\"" "sparkle:edSignature=" "<description"; do
+    [[ "$APPCAST" == *"$want"* ]] || fail "the feed lacks $want"
+done
 {
     print -r -- "version: $VERSION ($BUILD)"
     print -r -- "commit: $(git rev-parse HEAD)"
     print -r -- "sha256: $(cut -d' ' -f1 "$DMG.sha256")  ${DMG:t}"
+    print -r -- "feed: $OUT/feed/appcast.xml"
     print -r -- "minimum macOS: $MINOS, SDK $SDK"
     print -r -- "architectures: $(lipo -archs "$APP/Contents/MacOS/$NAME")"
     print -r -- "identity: $DEVELOPER_ID"

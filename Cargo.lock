@@ -1034,6 +1034,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
 
 [[package]]
+name = "ed25519-compact"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9547879431a90e352a35863a54416d92898a787b9af09e6ae2e09a96bd78be80"
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1298,10 +1304,14 @@ dependencies = [
 
 [[package]]
 name = "freshbos-utilities"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arboard",
+ "block2 0.6.2",
+ "ed25519-compact",
  "libc",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
  "rfd",
  "serde_json",
  "slint",
@@ -2937,6 +2947,7 @@ checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
 dependencies = [
  "bitflags 2.13.2",
  "block2 0.6.2",
+ "libc",
  "objc2 0.6.5",
  "objc2-core-foundation",
 ]

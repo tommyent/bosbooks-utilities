@@ -289,10 +289,102 @@ export component About inherits Window {
     title: "About Freshbos Utilities";
     icon: @image-url("icons/app.png");
     width: 340px;
+    in property <string> version;
     VerticalBox {
         Text { text: "Freshbos Utilities"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
-        Text { text: "Version 0.2.0"; horizontal-alignment: center; }
+        Text { text: "Version " + root.version; horizontal-alignment: center; }
         AboutSlint { height: 130px; }
+    }
+}
+
+export enum UpdateStage { closed, question, checking, current, offer, downloading, ready, failed }
+
+// The app's own updates on Windows, with the questions and answers that Sparkle has on the Mac.
+export component UpdateWindow inherits Window {
+    title: "Software Update";
+    icon: @image-url("icons/app.png");
+    width: 460px;
+    height: root.stage == UpdateStage.offer ? 380px : 190px;
+    background: Look.window;
+
+    in property <UpdateStage> stage;
+    in property <string> running;
+    in property <string> version;
+    in property <string> notes;
+    in property <string> problem;
+    in property <bool> busy;
+    callback news();
+    callback dismiss();
+    callback automatic();
+    callback manual();
+    callback skip();
+    callback download();
+    callback install();
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                alignment: start;
+                Image { source: @image-url("icons/app.png"); width: 48px; height: 48px; accessible-role: none; }
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 5px;
+                Text {
+                    text: root.stage == UpdateStage.question ? "Check for updates automatically?"
+                        : root.stage == UpdateStage.checking ? "Checking for updates…"
+                        : root.stage == UpdateStage.current ? "You're up to date"
+                        : root.stage == UpdateStage.offer ? "A new version of Freshbos Utilities is available"
+                        : root.stage == UpdateStage.downloading ? "Downloading the update…"
+                        : root.stage == UpdateStage.ready ? "Ready to install"
+                        : "The update didn't work";
+                    font-size: 15px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.stage == UpdateStage.question ? "The app can look for a new version of itself each time it opens. You can always look yourself in the Help menu."
+                        : root.stage == UpdateStage.current ? "Freshbos Utilities " + root.running + " is the newest version."
+                        : root.stage == UpdateStage.offer ? "Version " + root.version + " is out. You have " + root.running + "."
+                        : root.stage == UpdateStage.downloading ? "Freshbos Utilities " + root.version
+                        : root.stage == UpdateStage.ready && root.busy ? "Finish what's open in the main window first. Then the app can close to install version " + root.version + "."
+                        : root.stage == UpdateStage.ready ? "The app closes, installs version " + root.version + " and opens again."
+                        : root.stage == UpdateStage.failed ? root.problem : "";
+                    wrap: word-wrap;
+                    color: Look.quiet;
+                }
+            }
+        }
+        if root.stage == UpdateStage.offer: Rectangle {
+            vertical-stretch: 1;
+            background: Look.card;
+            border-radius: 9px;
+            ScrollView {
+                content-width: self.visible-width;
+                content-height: text.preferred-height;
+                text := VerticalLayout {
+                    padding: 14px;
+                    Text { text: root.notes; wrap: word-wrap; }
+                }
+            }
+        }
+        if root.stage != UpdateStage.offer: Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            if root.stage == UpdateStage.question: PushButton { text: "Don't Check"; clicked => { root.manual(); } }
+            if root.stage == UpdateStage.question: PushButton { text: "Check Automatically"; primary: true; clicked => { root.automatic(); } }
+            if root.stage == UpdateStage.offer: PushButton { text: "Skip This Version"; clicked => { root.skip(); } }
+            if root.stage == UpdateStage.offer: PushButton { text: "Remind Me Later"; clicked => { root.dismiss(); } }
+            if root.stage == UpdateStage.offer: PushButton { text: "Install Update"; primary: true; clicked => { root.download(); } }
+            if root.stage == UpdateStage.checking || root.stage == UpdateStage.downloading: PushButton { text: "Cancel"; clicked => { root.dismiss(); } }
+            if root.stage == UpdateStage.current || root.stage == UpdateStage.failed: PushButton { text: "OK"; primary: true; clicked => { root.dismiss(); } }
+            if root.stage == UpdateStage.ready: PushButton { text: "Later"; clicked => { root.dismiss(); } }
+            if root.stage == UpdateStage.ready: PushButton { text: "Install and Restart"; primary: true; enabled: !root.busy; clicked => { root.install(); } }
+        }
     }
 }
 
@@ -341,6 +433,13 @@ export component App inherits Window {
     // A path or address as it is shown: ~ for the home folder, no https://.
     pure callback short(string) -> string;
     callback show-about();
+    // Whether this copy can update itself.
+    in property <bool> updatable;
+    callback check-for-updates();
+    // Restarting the app now would stop a job, or lose keys that aren't saved yet.
+    out property <bool> busy: root.running || root.online;
+    callback busy-changed(bool);
+    changed busy => { root.busy-changed(root.busy); }
 
     MenuBar {
         Menu {
@@ -353,6 +452,7 @@ export component App inherits Window {
         }
         Menu {
             title: "Help";
+            MenuItem { title: "Check for Updates…"; enabled: root.updatable; activated => { root.check-for-updates(); } }
             MenuItem { title: "About Freshbos Utilities"; activated => { root.show-about(); } }
         }
     }
