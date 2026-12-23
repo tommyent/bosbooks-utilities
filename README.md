@@ -87,7 +87,7 @@ scripts/bundle.sh      # downloads the tools, then builds dist/Freshbos Utilitie
 cargo test
 ```
 
-For Windows, you need Rust with its MSVC toolchain, Visual Studio Build Tools with the C++ tools and a Windows SDK, [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later, Python 3 and Git Bash:
+For Windows, you need Rust with its MSVC toolchain, Visual Studio Build Tools with the C++ tools and a Windows SDK, [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or later, Python 3 and Git Bash:
 
 ```powershell
 sh windows/fetch-tools.sh    # in Git Bash: downloads the tools

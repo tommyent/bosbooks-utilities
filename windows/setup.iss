@@ -1,5 +1,5 @@
 ; Builds Freshbos-Utilities-Windows-<version>-Setup.exe, installed for the current user without an administrator.
-; windows\build.ps1 runs it. Needs Inno Setup 6.3 or later.
+; windows\build.ps1 runs it. Needs Inno Setup 6.7 or later.
 #define AppVersion ReadIni(SourcePath + "..\Cargo.toml", "package", "version")
 #if AppVersion == ""
   #error No version under [package] in ..\Cargo.toml
@@ -15,6 +15,9 @@ SetupIconFile=app.ico
 WizardStyle=modern
 ; For the current user, {autopf} is %LOCALAPPDATA%\Programs.
 PrivilegesRequired=lowest
+; The app that Setup opens at the end inherits this protection, and then pnpm can't follow the folder links it makes
+; (error 448). It guards installers that run as administrator, and this one has only the user's own rights.
+RedirectionGuard=no
 DefaultDirName={autopf}\Freshbos Utilities
 DisableDirPage=yes
 DisableProgramGroupPage=yes

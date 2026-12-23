@@ -1,5 +1,5 @@
 # Tests the app and builds dist\Freshbos-Utilities-Windows-<version>-Setup.exe. Run windows/fetch-tools.sh first.
-# Needs Rust (MSVC), Visual Studio Build Tools with the x64 C++ tools and a Windows SDK, and Inno Setup 6.3 or later.
+# Needs Rust (MSVC), Visual Studio Build Tools with the x64 C++ tools and a Windows SDK, and Inno Setup 6.7 or later.
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 if (-not (Test-Path tools\windows\LIBRARIES.txt)) { throw 'Run windows/fetch-tools.sh first.' }
