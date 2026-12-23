@@ -38,9 +38,9 @@ impl Step {
             Step::SignIn => "Sign in to Cloudflare",
             Step::Deploy => "Put it online",
             Step::Address => "Tell Freshbos its address",
-            Step::Allow => "Open Freshbos for the backup",
-            Step::Save => "Save the backup on this Mac",
-            Step::Remove => "Close it again",
+            Step::Allow => "Give the backup access",
+            Step::Save => "Save it on this Mac",
+            Step::Remove => "Remove the access again",
         }
     }
 

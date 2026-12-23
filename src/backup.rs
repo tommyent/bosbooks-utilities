@@ -104,7 +104,7 @@ fn add_code(run: &Run, site: &str, code: &str) -> Result<(), Failure> {
         }
     }
     Err(failure(
-        "Freshbos didn't open for the backup",
+        "Freshbos didn't give the backup access",
         &format!("The app waited 6 minutes, and Freshbos kept answering {status}. No backup was made. If this Freshbos hasn't been updated for a while, press Update first. Then close Freshbos wherever it's open and try again."),
         String::new(),
     ))

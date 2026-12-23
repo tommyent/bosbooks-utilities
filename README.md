@@ -39,7 +39,7 @@ The app gets the latest Freshbos release, installs what it needs and puts it onl
 2. Enter your Freshbos address if the app doesn't know it yet.
 3. Press **Choose Where to Save…** and pick a folder.
 
-The app saves every record and uploaded file into a new folder there. If your Freshbos holds more than one business, it covers the first one. Freshbos usually opens for the backup within a minute, or within 5 minutes while someone is using it.
+The app saves every record and uploaded file into a new folder there. If your Freshbos holds more than one business, it covers the first one. Getting access usually takes less than a minute, or up to 5 minutes while someone is using Freshbos.
 
 Keep the backup private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use **Settings → Backups → Restore from backup** in Freshbos with the `database.sql` file. Uploaded files go back [by hand](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md#backups).
 

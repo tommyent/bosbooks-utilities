@@ -203,7 +203,7 @@ export component App inherits Window {
                     padding: 14px;
                     spacing: 8px;
                     Text { text: "Save a copy of your Freshbos on this Mac"; font-weight: 700; font-size: 15px; wrap: word-wrap; }
-                    Text { text: "It has every record and uploaded file. If your Freshbos holds more than one business, it covers the first one."; wrap: word-wrap; }
+                    Text { text: "It has every record and uploaded file. With more than one business, it covers the first."; wrap: word-wrap; }
                     Text { text: "Your Freshbos address"; font-weight: 600; }
                     LineEdit {
                         text <=> root.site;
@@ -229,7 +229,7 @@ export component App inherits Window {
             }
 
             if root.backing-up && root.running && root.steps[1] == StepState.running: Text {
-                text: "Freshbos usually opens within a minute. It can take 5 minutes while someone is using it.";
+                text: "This usually takes less than a minute, or up to 5 minutes while someone is using Freshbos.";
                 wrap: word-wrap;
             }
 
