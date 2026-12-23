@@ -23,6 +23,11 @@ pub fn check(folder: &Path) -> Result<(), String> {
             return Err(format!("That copy of Freshbos has no “{script}” command, so this app can't update it."));
         }
     }
+    // The update script works on the whole Git project a folder is in. For a copy without its own
+    // history that is none, or some other project of the person's.
+    if !folder.join(".git").exists() {
+        return Err("That copy of Freshbos has no Git history, so it can't be updated. That happens when it's downloaded as a ZIP. If this Freshbos is already online, get a new copy with “git clone https://github.com/wesbos/freshbos.git” and choose that folder. If it isn't, use File → Install Freshbos… instead.".into());
+    }
     Ok(())
 }
 
@@ -62,9 +67,27 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("test-projects").join(name)
     }
 
+    /// A folder with the stand-in's package.json, and its own Git history or none.
+    fn copy_of(name: &str, git: bool) -> PathBuf {
+        let folder = env::temp_dir().join(format!("freshbos-updater-tests/{}/copy-{name}-{git}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::copy(stand_in(name).join("package.json"), folder.join("package.json")).unwrap();
+        if git {
+            fs::create_dir_all(folder.join(".git")).unwrap();
+        }
+        folder
+    }
+
+    #[test]
+    fn refuses_a_copy_without_its_own_git_history() {
+        assert!(check(&copy_of("works", false)).unwrap_err().contains("no Git history"));
+        // The stand-ins sit inside this app's own repo, which the update script would work on.
+        assert!(check(&stand_in("works")).unwrap_err().contains("no Git history"));
+    }
+
     #[test]
     fn accepts_freshbos_and_says_why_other_folders_are_refused() {
-        assert_eq!(check(&stand_in("works")), Ok(()));
+        assert_eq!(check(&copy_of("works", true)), Ok(()));
         assert!(check(&stand_in("not-freshbos")).unwrap_err().contains("“my-other-site”"));
         assert!(check(&stand_in("missing-pnpm/bin")).unwrap_err().contains("no package.json"));
 
@@ -81,7 +104,7 @@ mod tests {
         fs::write(empty.join(".DS_Store"), "").unwrap();
         assert_eq!(check_install(&empty, false), Ok(()));
         assert!(check_install(&stand_in("install-works"), false).unwrap_err().contains("isn't empty"));
-        assert_eq!(check_install(&stand_in("install-works"), true), Ok(()));
+        assert_eq!(check_install(&copy_of("install-works", true), true), Ok(()));
         assert!(check_install(&stand_in("not-freshbos"), true).is_err());
         assert!(check_install(&stand_in("missing-pnpm/bin"), false).unwrap_err().contains("isn't empty"));
     }
