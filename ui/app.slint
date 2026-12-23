@@ -436,8 +436,8 @@ export component App inherits Window {
     // Whether this copy updates itself from the Help menu. On a Mac, Sparkle's item is in the app's own menu.
     in property <bool> updatable;
     callback check-for-updates();
-    // Restarting the app now would stop a job, or lose keys that aren't saved yet or the word on what went wrong.
-    out property <bool> busy: root.running || root.online || root.failed;
+    // Restarting the app now would stop a job, or lose keys that aren't saved yet.
+    out property <bool> busy: root.running || root.online;
     callback busy-changed(bool);
     changed busy => { root.busy-changed(root.busy); }
 
@@ -460,7 +460,7 @@ export component App inherits Window {
     property <bool> log-shown;
     property <int> done-count: (root.steps[0] == StepState.done ? 1 : 0) + (root.steps[1] == StepState.done ? 1 : 0)
         + (root.steps[2] == StepState.done ? 1 : 0) + (root.steps[3] == StepState.done ? 1 : 0) + (root.steps[4] == StepState.done ? 1 : 0);
-    property <bool> failed: root.failure.title != "";
+    out property <bool> failed: root.failure.title != "";
     property <bool> planning: root.backing-up && !root.running && root.saved == "";
     property <bool> all-done: root.done-count > 0 && root.done-count == root.steps.length;
 

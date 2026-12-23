@@ -14,6 +14,13 @@ struct Held {
     install: RefCell<Option<RcBlock<dyn Fn()>>>,
 }
 
+impl Held {
+    /// A job that failed counts too: restarting by itself would take away the word on what went wrong.
+    fn busy(&self) -> bool {
+        self.app.upgrade().is_some_and(|app| app.get_busy() || app.get_failed())
+    }
+}
+
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
@@ -25,12 +32,12 @@ define_class!(
         /// Restarting now would stop a job halfway, or lose the keys the person hasn't saved yet.
         #[unsafe(method(updater:shouldPostponeRelaunchForUpdate:untilInvokingBlock:))]
         fn postpone(&self, _updater: &AnyObject, _item: &AnyObject, install: &Block<dyn Fn()>) -> bool {
-            let busy = self.ivars().app.upgrade().is_some_and(|app| app.get_busy());
+            let busy = self.ivars().busy();
             if busy {
                 *self.ivars().install.borrow_mut() = Some(install.copy());
                 let _ = slint::spawn_local(async {
                     let dialog = rfd::AsyncMessageDialog::new().set_title("The update waits");
-                    dialog.set_description("It installs once you're done with what's open in the main window.").show().await;
+                    dialog.set_description("It installs when you're done in the main window, or when you quit the app.").show().await;
                 });
             }
             busy
@@ -93,9 +100,9 @@ impl Updater {
         }
     }
 
-    /// Installs an update that waited for the app to finish.
+    /// Installs an update that waited for the app to finish. Quitting installs it too.
     pub fn busy(&self, busy: bool) {
-        if busy {
+        if busy || self.delegate.ivars().busy() {
             return;
         }
         let install = self.delegate.ivars().install.take();
