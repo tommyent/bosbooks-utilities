@@ -74,9 +74,9 @@ mod here {
     /// The environment of the person's login shell. An app opened from Finder doesn't get it, and it
     /// can hold what cf needs, such as CLOUDFLARE_ACCOUNT_ID or a proxy.
     pub fn shell_env(shell: &str) -> Env {
-        const MARK: &str = "FRESHBOS-UTILITIES-ENV\n";
+        const MARK: &str = "BOSBOOKS-UTILITIES-ENV\n";
         let child = detached(shell)
-            .args(["-ilc", "echo FRESHBOS-UTILITIES-ENV; /usr/bin/env -0"])
+            .args(["-ilc", "echo BOSBOOKS-UTILITIES-ENV; /usr/bin/env -0"])
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn();
@@ -117,7 +117,7 @@ mod here {
     }
 
     pub fn data_dir() -> PathBuf {
-        home().join("Library/Application Support/com.tommyent.freshbos-utilities")
+        home().join("Library/Application Support/com.tommyent.bosbooks-utilities")
     }
 
     pub fn copy(text: &str) {
@@ -200,7 +200,7 @@ mod here {
     }
 
     pub fn data_dir() -> PathBuf {
-        PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Freshbos Utilities")
+        PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("BosBooks Utilities")
     }
 
     pub fn copy(text: &str) {

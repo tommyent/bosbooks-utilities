@@ -3,8 +3,8 @@
 # checksum its makers publish, and the licences. Runs on a Mac or in Git Bash; needs Rust and Python 3.
 # To move to a new version, change its lines here and in windows/NOTICES.txt.
 #   Git: github.com/git-for-windows/git, MinGit, the small Git made for including in other apps
-#   Node: nodejs.org/dist/<version>/SHASUMS256.txt, a version Freshbos's package.json allows
-#   pnpm: github.com/pnpm/pnpm, the version in Freshbos's package.json, so it needn't fetch another
+#   Node: nodejs.org/dist/<version>/SHASUMS256.txt, a version BosBooks's package.json allows
+#   pnpm: github.com/pnpm/pnpm, the version in BosBooks's package.json, so it needn't fetch another
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -23,12 +23,12 @@ node=$(get https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip \
 pnpm=$(get https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-win32-x64.zip \
     0b8b9573e705d006127853a4cc4f8214d549e112600ad07d0ac2041e2a197adb)
 
-# Without its sign-in helper (and what only that uses) and document converters: Freshbos is public and uses neither.
+# Without its sign-in helper (and what only that uses) and document converters: BosBooks is public and uses neither.
 unzip -qo "$git" -d tools/windows/git -x '*/git-credential-manager*' '*/libSkiaSharp.dll' '*/libHarfBuzzSharp.dll' \
     '*/av_libglesv2.dll' '*/msalruntime.dll' '*/docx*' '*/blocked-file-util.exe'
-# Freshbos runs its update script with bash, and MinGit has Bash only under the name sh.
+# BosBooks runs its update script with bash, and MinGit has Bash only under the name sh.
 cp tools/windows/git/usr/bin/sh.exe tools/windows/git/usr/bin/bash.exe
-# Only the program and its licence: Freshbos's commands never call npm.
+# Only the program and its licence: BosBooks's commands never call npm.
 root=$(basename "$node" .zip)
 unzip -qoj "$node" "$root/node.exe" "$root/LICENSE" -d tools/windows/node
 unzip -qo "$pnpm" -d tools/windows/pnpm

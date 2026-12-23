@@ -2,15 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key><string>com.tommyent.freshbos-utilities</string>
-	<key>CFBundleName</key><string>Freshbos Utilities</string>
-	<key>CFBundleExecutable</key><string>Freshbos Utilities</string>
+	<key>CFBundleIdentifier</key><string>com.tommyent.bosbooks-utilities</string>
+	<key>CFBundleName</key><string>BosBooks Utilities</string>
+	<key>CFBundleExecutable</key><string>BosBooks Utilities</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.3.0</string>
-	<key>CFBundleVersion</key><string>3</string>
+	<key>CFBundleShortVersionString</key><string>0.4.0</string>
+	<key>CFBundleVersion</key><string>4</string>
 	<key>LSMinimumSystemVersion</key><string>13.5</string>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>SUFeedURL</key><string>https://tommyent.github.io/freshbos-utilities/appcast.xml</string>
+	<key>SUFeedURL</key><string>https://tommyent.github.io/bosbooks-utilities/appcast.xml</string>
 	<key>SUPublicEDKey</key><string>mBPdu6RAmBPPRM0+FVZOk01FWCePSInY2fQssNjxl/8=</string>
 </dict>
 </plist>

@@ -1,4 +1,4 @@
-# Prints what Freshbos 0.8.25's backup prints. A file named "fail" makes it miss a file.
+# Prints what BosBooks 0.8.25's backup prints. A file named "fail" makes it miss a file.
 [ "$1" = --url ] && [ "$3" = --dest ] || { echo "wrong arguments: $*" >&2; exit 64; }
 [ -z "$FRESHBOS_BUSINESS" ] || { echo "backup targets a different business" >&2; exit 1; }
 grep -q "$BACKUP_TOKEN" secret.json || { echo "Backup failed: GET /api/admin/export failed (404)" >&2; exit 1; }

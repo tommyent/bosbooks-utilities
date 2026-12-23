@@ -9,5 +9,5 @@ git init -q --bare -b main "$2/freshbos.git"
 export GIT_DIR="$2/freshbos.git" GIT_WORK_TREE="$here/$1"
 cd "$here/$1"
 git add .
-git -c user.name=stand-in -c user.email=stand-in@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm "Stand-in for Freshbos"
+git -c user.name=stand-in -c user.email=stand-in@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm "Stand-in for BosBooks"
 echo "$2/freshbos.git"

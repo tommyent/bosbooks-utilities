@@ -543,6 +543,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "bosbooks-utilities"
+version = "0.4.0"
+dependencies = [
+ "arboard",
+ "block2 0.6.2",
+ "ed25519-compact",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "rfd",
+ "serde_json",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1300,22 +1316,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
-]
-
-[[package]]
-name = "freshbos-utilities"
-version = "0.3.0"
-dependencies = [
- "arboard",
- "block2 0.6.2",
- "ed25519-compact",
- "libc",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "rfd",
- "serde_json",
- "slint",
- "slint-build",
 ]
 
 [[package]]

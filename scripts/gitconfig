@@ -1,7 +1,7 @@
 # The lowest-priority settings for the app's own Git; the person's own settings win over these.
 # An update makes a commit, and Git refuses that on a Mac where nobody has told it a name.
 [user]
-	name = Freshbos Utilities
-	email = freshbos-utilities@localhost
+	name = BosBooks Utilities
+	email = bosbooks-utilities@localhost
 [include]
 	path = /etc/gitconfig

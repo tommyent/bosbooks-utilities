@@ -19,9 +19,9 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const FEED: &str = "https://tommyent.github.io/freshbos-utilities/windows-update.json";
+const FEED: &str = "https://tommyent.github.io/bosbooks-utilities/windows-update.json";
 /// The only place a Setup file may come from.
-const FILES: &str = "https://github.com/tommyent/freshbos-utilities/releases/download/";
+const FILES: &str = "https://github.com/tommyent/bosbooks-utilities/releases/download/";
 /// The same key as SUPublicEDKey in scripts/Info.plist. The private half is in the Keychain of the Mac that makes the
 /// releases. This, and not a Windows code signature, is what says an update is the app's own.
 const KEY: [u8; 32] = [
@@ -252,7 +252,7 @@ impl State {
     }
 
     fn fail(&self, what: &str, why: &str) {
-        self.window.set_problem(format!("Freshbos Utilities couldn't {what}: {why}.").into());
+        self.window.set_problem(format!("BosBooks Utilities couldn't {what}: {why}.").into());
         self.show(UpdateStage::Failed);
     }
 
@@ -558,7 +558,7 @@ mod tests {
             read(&feed(&entry))
         };
         for url in
-            ["https://evil.test/Setup.exe", "http://github.com/tommyent/freshbos-utilities/releases/download/S.exe"]
+            ["https://evil.test/Setup.exe", "http://github.com/tommyent/bosbooks-utilities/releases/download/S.exe"]
         {
             assert!(changed("url", url.into()).is_err(), "{url}");
         }

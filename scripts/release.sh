@@ -13,12 +13,12 @@ umask 022
 cd "$(dirname "$0")/.."
 
 # --- this project: edit this block ---
-NAME="Freshbos Utilities"                   # the app and its program; the DMG is Freshbos-Utilities-<version>.dmg
+NAME="BosBooks Utilities"                   # the app and its program; the DMG is BosBooks-Utilities-<version>.dmg
 INPUTS=(src ui scripts docs/releases build.rs Cargo.toml Cargo.lock AppIcon.icon LICENSE)   # what a release is built from: all of it must be committed
 ENTITLEMENTS=                             # the app's .entitlements file, or empty for none
 NEEDS=()                                  # entitlements the app must carry, e.g. (com.apple.security.device.audio-input)
 KEY_ACCOUNT=com.tommyent.freshbos-utilities   # the Keychain account of the key that signs updates
-REPO=https://github.com/tommyent/freshbos-utilities
+REPO=https://github.com/tommyent/bosbooks-utilities
 build() {                                 # $1: where the built app must end up
     scripts/bundle.sh "$1"
 }

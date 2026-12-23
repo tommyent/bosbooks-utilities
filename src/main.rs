@@ -204,7 +204,7 @@ fn choose_folder(weak: Weak<App>, title: &'static str, then: fn(&App, &Path)) {
     });
 }
 
-/// Change… while installing: a folder that holds Freshbos already is one to update, any other one to install into.
+/// Change… while installing: a folder that holds BosBooks already is one to update, any other one to install into.
 fn use_any_folder(app: &App, folder: &Path) {
     if project::check(folder).is_ok() { use_folder(app, folder) } else { use_new_folder(app, folder) }
 }
@@ -227,7 +227,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // Windows has no short name for the home folder that people know.
     let home = if cfg!(windows) { String::new() } else { os::home().display().to_string() };
     app.on_short(move |text| short(&text, &home).into());
-    // Freshbos's update script reads the same variable; the stand-ins set it.
+    // BosBooks's update script reads the same variable; the stand-ins set it.
     app.set_repo(std::env::var("FRESHBOS_UPSTREAM_URL").unwrap_or_else(|_| REPO.into()).into());
     reset(&app);
     if let Some(folder) = project::remembered(&os::data_dir()) {
@@ -237,14 +237,14 @@ fn main() -> Result<(), slint::PlatformError> {
     let weak = app.as_weak();
     app.on_choose_folder(move || {
         if weak.unwrap().get_installing() {
-            choose_folder(weak.clone(), "Choose an empty folder for Freshbos", use_any_folder);
+            choose_folder(weak.clone(), "Choose an empty folder for BosBooks", use_any_folder);
         } else {
-            choose_folder(weak.clone(), "Choose your Freshbos folder", use_folder);
+            choose_folder(weak.clone(), "Choose your BosBooks folder", use_folder);
         }
     });
     let weak = app.as_weak();
     app.on_choose_new_folder(move || {
-        choose_folder(weak.clone(), "Choose an empty folder for Freshbos", use_new_folder);
+        choose_folder(weak.clone(), "Choose an empty folder for BosBooks", use_new_folder);
     });
     let weak = app.as_weak();
     app.on_keys_saved(move || {

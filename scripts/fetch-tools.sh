@@ -2,8 +2,8 @@
 # Fetches the Git, Node and pnpm that go inside the app into tools/app, and Sparkle into tools/sparkle, each checked
 # against the checksum its makers publish. To move to a new version, change its lines here and in NOTICES.txt.
 #   Git: github.com/desktop/dugite-native, the relocatable Git inside GitHub Desktop
-#   Node: nodejs.org/dist/<version>/SHASUMS256.txt, a version Freshbos's package.json allows
-#   pnpm: github.com/pnpm/pnpm, the version in Freshbos's package.json, so it needn't fetch another
+#   Node: nodejs.org/dist/<version>/SHASUMS256.txt, a version BosBooks's package.json allows
+#   pnpm: github.com/pnpm/pnpm, the version in BosBooks's package.json, so it needn't fetch another
 #   Sparkle: github.com/sparkle-project/Sparkle, which updates the app, and the tools that sign its updates
 set -eu
 cd "$(dirname "$0")/.."
@@ -25,10 +25,10 @@ pnpm=$(get https://github.com/pnpm/pnpm/releases/download/v12.29.0/pnpm-darwin-a
 sparkle=$(get https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-2.11.1.tar.xz \
     d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98)
 
-# Without its sign-in helper (a whole .NET) and large-file support: Freshbos is public and uses neither.
+# Without its sign-in helper (a whole .NET) and large-file support: BosBooks is public and uses neither.
 tar -xzf "$git" -C tools/app/git --exclude '*.dll' --exclude '*.dylib' --exclude '*.json' \
     --exclude '*/git-lfs' --exclude '*/git-credential-manager*' --exclude '*/createdump' --exclude '*/scalar'
-# Only the program and its licence: Freshbos's commands never call npm.
+# Only the program and its licence: BosBooks's commands never call npm.
 tar -xJf "$node" -C tools/app/node --strip-components 1 '*/bin/node' '*/LICENSE'
 tar -xzf "$pnpm" -C tools/app/pnpm
 tar -xJf "$sparkle" -C tools/sparkle

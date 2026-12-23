@@ -286,12 +286,12 @@ component Note inherits HorizontalLayout {
 }
 
 export component About inherits Window {
-    title: "About Freshbos Utilities";
+    title: "About BosBooks Utilities";
     icon: @image-url("icons/app.png");
     width: 340px;
     in property <string> version;
     VerticalBox {
-        Text { text: "Freshbos Utilities"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+        Text { text: "BosBooks Utilities"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
         Text { text: "Version " + root.version; horizontal-alignment: center; }
         AboutSlint { height: 130px; }
     }
@@ -337,7 +337,7 @@ export component UpdateWindow inherits Window {
                     text: root.stage == UpdateStage.question ? "Check for updates automatically?"
                         : root.stage == UpdateStage.checking ? "Checking for updates…"
                         : root.stage == UpdateStage.current ? "You're up to date"
-                        : root.stage == UpdateStage.offer ? "A new version of Freshbos Utilities is available"
+                        : root.stage == UpdateStage.offer ? "A new version of BosBooks Utilities is available"
                         : root.stage == UpdateStage.downloading ? "Downloading the update…"
                         : root.stage == UpdateStage.ready ? "Ready to install"
                         : "The update didn't work";
@@ -347,9 +347,9 @@ export component UpdateWindow inherits Window {
                 }
                 Text {
                     text: root.stage == UpdateStage.question ? "The app can look for a new version of itself each time it opens. You can always look yourself in the Help menu."
-                        : root.stage == UpdateStage.current ? "Freshbos Utilities " + root.running + " is the newest version."
+                        : root.stage == UpdateStage.current ? "BosBooks Utilities " + root.running + " is the newest version."
                         : root.stage == UpdateStage.offer ? "Version " + root.version + " is out. You have " + root.running + "."
-                        : root.stage == UpdateStage.downloading ? "Freshbos Utilities " + root.version
+                        : root.stage == UpdateStage.downloading ? "BosBooks Utilities " + root.version
                         : root.stage == UpdateStage.ready && root.busy ? "Finish what's open in the main window first. Then the app can close to install version " + root.version + "."
                         : root.stage == UpdateStage.ready ? "The app closes, installs version " + root.version + " and opens again."
                         : root.stage == UpdateStage.failed ? root.problem : "";
@@ -389,7 +389,7 @@ export component UpdateWindow inherits Window {
 }
 
 export component App inherits Window {
-    title: "Freshbos Utilities";
+    title: "BosBooks Utilities";
     icon: @image-url("icons/app.png");
     preferred-width: 580px;
     preferred-height: 580px;
@@ -407,14 +407,14 @@ export component App inherits Window {
     in property <FailureText> failure;
     in property <string> output;
     in property <[string]> step-names;
-    // Installing a new Freshbos rather than updating one.
+    // Installing a new BosBooks rather than updating one.
     in property <bool> installing;
     in property <string> repo;
     in property <bool> online;
     in property <string> address;
     in property <string> setup-code;
     in property <string> encryption-key;
-    // Backing Freshbos up rather than updating it.
+    // Backing BosBooks up rather than updating it.
     in property <bool> backing-up;
     in-out property <string> site;
     in property <string> site-problem;
@@ -445,7 +445,7 @@ export component App inherits Window {
         Menu {
             title: "File";
             MenuItem {
-                title: "Install Freshbos…";
+                title: "Install BosBooks…";
                 enabled: !root.running;
                 activated => { root.choose-new-folder(); }
             }
@@ -453,7 +453,7 @@ export component App inherits Window {
         Menu {
             title: "Help";
             if root.updatable: MenuItem { title: "Check for Updates…"; activated => { root.check-for-updates(); } }
-            MenuItem { title: "About Freshbos Utilities"; activated => { root.show-about(); } }
+            MenuItem { title: "About BosBooks Utilities"; activated => { root.show-about(); } }
         }
     }
 
@@ -485,12 +485,12 @@ export component App inherits Window {
                         alignment: center;
                         spacing: 3px;
                         Text {
-                            text: root.online ? "Freshbos is online"
+                            text: root.online ? "BosBooks is online"
                                 : root.saved != "" ? "Backup saved"
-                                : root.installing ? (root.running ? "Installing Freshbos" : "Install Freshbos")
-                                : root.backing-up ? (root.running ? "Backing up Freshbos" : "Back up Freshbos")
-                                : root.finished ? "Freshbos is up to date"
-                                : root.running ? "Updating Freshbos" : root.folder == "" ? "Welcome" : "Update Freshbos";
+                                : root.installing ? (root.running ? "Installing BosBooks" : "Install BosBooks")
+                                : root.backing-up ? (root.running ? "Backing up BosBooks" : "Back up BosBooks")
+                                : root.finished ? "BosBooks is up to date"
+                                : root.running ? "Updating BosBooks" : root.folder == "" ? "Welcome" : "Update BosBooks";
                             font-size: 22px;
                             font-weight: 700;
                             wrap: word-wrap;
@@ -498,10 +498,10 @@ export component App inherits Window {
                         Text {
                             text: root.online ? "Open your site to finish setting up."
                                 : root.saved != "" ? "Your backup is stored on " + Look.device + "."
-                                : root.installing ? "This downloads Freshbos from " + root.short(root.repo) + " and puts it online in your Cloudflare account."
+                                : root.installing ? "This downloads BosBooks from " + root.short(root.repo) + " and puts it online in your Cloudflare account."
                                 : root.backing-up ? "Save every record and uploaded file on " + Look.device + ". With more than one business, it covers the first."
                                 : root.finished ? "The latest version is online."
-                                : root.folder == "" ? "Install Freshbos here, then come back to update it or back it up."
+                                : root.folder == "" ? "Install BosBooks here, then come back to update it or back it up."
                                 : "Get the latest version and put it online.";
                             color: Look.quiet;
                             wrap: word-wrap;
@@ -529,19 +529,19 @@ export component App inherits Window {
                     clicked => { root.show-folder(root.saved); }
                 }
                 if root.folder == "": StartCard {
-                    name: "Install Freshbos";
-                    text: "Puts a new Freshbos online in your own Cloudflare account.";
+                    name: "Install BosBooks";
+                    text: "Puts a new BosBooks online in your own Cloudflare account.";
                     icon: @image-url("icons/download.svg");
                     PushButton { text: "Install…"; primary: true; clicked => { root.choose-new-folder(); } }
                 }
                 if root.folder == "": StartCard {
-                    name: "Already have Freshbos?";
-                    text: "Choose its folder to update it or back it up.";
+                    name: "Already have BosBooks?";
+                    text: "Choose its folder to update it or back it up. Older ones are called Freshbos.";
                     icon: @image-url("icons/folder.svg");
                     PushButton { text: "Choose…"; clicked => { root.choose-folder(); } }
                 }
                 if root.folder != "" && root.saved == "" && !root.online: FolderCard {
-                    name: root.installing ? "Install location" : "Freshbos folder";
+                    name: root.installing ? "Install location" : "BosBooks folder";
                     path: root.short(root.folder);
                     button: "Change…";
                     enabled: !root.running;
@@ -552,7 +552,7 @@ export component App inherits Window {
 
                 if root.planning: VerticalLayout {
                     spacing: 7px;
-                    Text { text: "Your Freshbos address"; font-weight: 600; }
+                    Text { text: "Your BosBooks address"; font-weight: 600; }
                     LineEdit {
                         text <=> root.site;
                         placeholder-text: "https://books.example.com";
@@ -569,7 +569,7 @@ export component App inherits Window {
                         spacing: 13px;
                         VerticalLayout { alignment: center; Icon { size: 24px; source: @image-url("icons/shield.svg"); colorize: Look.notice-icon; } }
                         Text {
-                            text: "Save these in your password manager now. This app doesn't keep them, and without the encryption key the settings Freshbos saves can't be read.";
+                            text: "Save these in your password manager now. This app doesn't keep them, and without the encryption key the settings BosBooks saves can't be read.";
                             wrap: word-wrap;
                             vertical-alignment: center;
                         }
@@ -616,11 +616,11 @@ export component App inherits Window {
                     wrap: word-wrap;
                 }
                 if root.backing-up && root.running && root.steps[1] == StepState.running: Text {
-                    text: "This usually takes less than a minute, or up to 5 minutes while someone is using Freshbos.";
+                    text: "This usually takes less than a minute, or up to 5 minutes while someone is using BosBooks.";
                     wrap: word-wrap;
                 }
                 if root.saved != "": Note {
-                    text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use Settings → Backups in Freshbos.";
+                    text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use Settings → Backups in BosBooks.";
                 }
 
                 if root.log-shown: TextEdit {
@@ -664,7 +664,7 @@ export component App inherits Window {
             Rectangle { horizontal-stretch: 1; }
             if root.online && !root.running: PushButton { text: "I've saved them"; primary: true; clicked => { root.keys-saved(); } }
             if !root.online && root.installing: PushButton {
-                text: root.running ? "Installing…" : "Install Freshbos";
+                text: root.running ? "Installing…" : "Install BosBooks";
                 icon: @image-url("icons/download.svg");
                 primary: true;
                 enabled: !root.running;

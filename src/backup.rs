@@ -1,4 +1,4 @@
-//! Saves a copy of a Freshbos that is online, with the project's own backup command.
+//! Saves a copy of a BosBooks that is online, with the project's own backup command.
 use crate::failure::{Failure, cloudflare_sign_in, failure, last_lines};
 use crate::os::{CURL, Env, detached, in_folder};
 use crate::run::{Event, Run, SecretsFile, Step, broke, plain, random};
@@ -45,12 +45,12 @@ fn get(vars: &Env, url: &str, code: Option<&str>) -> io::Result<(String, String)
     Ok((status.into(), body.into()))
 }
 
-fn is_freshbos(health: &str) -> bool {
+fn is_bosbooks(health: &str) -> bool {
     let health: serde_json::Value = serde_json::from_str(health).unwrap_or_default();
     health["ok"] == true && health["runtime"].is_string() && health["version"].is_string()
 }
 
-/// Whether Freshbos has a backup code now.
+/// Whether BosBooks has a backup code now.
 fn has_code(run: &Run) -> Result<bool, Failure> {
     let out = run.quiet("pnpm", &["exec", "cf", "workers", "secrets", "list"]).map_err(broke)?;
     let text = plain(&[out.stdout, out.stderr].concat());
@@ -76,13 +76,13 @@ fn remove_code(run: &Run, note: &Path) -> Result<(), Failure> {
         return Ok(());
     }
     Err(failure(
-        "The backup code is still on your Freshbos",
+        "The backup code is still on your BosBooks",
         "The app adds a code for each backup and removes it afterwards, and this time removing it failed. Only this app had the code, and it can only read. The next backup removes it, or paste this into Terminal to do it now.",
         in_folder(run.folder, &format!("pnpm exec cf workers secrets delete {CODE}")),
     ))
 }
 
-/// Adds the code and waits until Freshbos accepts it.
+/// Adds the code and waits until BosBooks accepts it.
 fn add_code(run: &Run, site: &str, code: &str) -> Result<(), Failure> {
     let secret = serde_json::json!({"secrets": {CODE: {"name": CODE, "type": "secret_text", "text": code}}});
     let file = SecretsFile::write(run.log.with_file_name("backup-code.json"), &secret).map_err(broke)?;
@@ -106,8 +106,8 @@ fn add_code(run: &Run, site: &str, code: &str) -> Result<(), Failure> {
         }
     }
     Err(failure(
-        "Freshbos didn't give the backup access",
-        &format!("The app waited 6 minutes, and Freshbos kept answering {status}. No backup was made. If this Freshbos hasn't been updated for a while, press Update first. Then close Freshbos wherever it's open and try again."),
+        "BosBooks didn't give the backup access",
+        &format!("The app waited 6 minutes, and BosBooks kept answering {status}. No backup was made. If this BosBooks hasn't been updated for a while, press Update first. Then close BosBooks wherever it's open and try again."),
         String::new(),
     ))
 }
@@ -118,14 +118,14 @@ fn saved_in(output: &str) -> Option<PathBuf> {
     Some(line.rsplit_once(" (")?.0.into())
 }
 
-/// Saves every record and uploaded file of the Freshbos at `site` into a new folder in `into`.
+/// Saves every record and uploaded file of the BosBooks at `site` into a new folder in `into`.
 pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on: impl Fn(Event)) -> Result<(), Failure> {
     let mut run = Run::new(shell, folder, log, &on)?;
     // Before any code exists, so that it's never sent to some other site.
     let (_, health) = get(&run.vars, &format!("{site}/api/health"), None).map_err(broke)?;
-    if !is_freshbos(&health) {
+    if !is_bosbooks(&health) {
         return Err(failure(
-            "No Freshbos answered at that address",
+            "No BosBooks answered at that address",
             &format!("The app looked at {site}. Check the address and your internet connection, then try again."),
             String::new(),
         ));
@@ -139,8 +139,8 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
     let ours = fs::read(&note).is_ok_and(|text| text == folder.as_os_str().as_encoded_bytes());
     if has_code(&run)? && !ours {
         return Err(failure(
-            "This Freshbos already has a backup code",
-            "It may belong to a scheduled backup, so the app left it alone and made no backup. To make one with that code, paste this into Terminal with the code in place of CODE. The backup goes into the backups folder in your Freshbos folder.",
+            "This BosBooks already has a backup code",
+            "It may belong to a scheduled backup, so the app left it alone and made no backup. To make one with that code, paste this into Terminal with the code in place of CODE. The backup goes into the backups folder in your BosBooks folder.",
             in_folder(folder, &format!("env FRESHBOS_BUSINESS= {CODE}=CODE pnpm run backup --url {site} --dest ./backups")),
         ));
     }
@@ -169,7 +169,7 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
             Err(f)
         }
         (Err(mut f), Err(_)) => {
-            f.message += " The code the app added for the backup is still on your Freshbos; the next backup removes it.";
+            f.message += " The code the app added for the backup is still on your BosBooks; the next backup removes it.";
             Err(f)
         }
     }
@@ -186,7 +186,7 @@ mod tests {
     /// A copy of the backup stand-in, and a site that knows the code the stand-in cf saved.
     /// It accepts the code only from the third time it's asked, as a database in use does.
     fn stand_in(name: &str) -> (PathBuf, String) {
-        let folder = std::env::temp_dir().join(format!("freshbos-utilities-tests/{}/{name}/It's (mine)", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("bosbooks-utilities-tests/{}/{name}/It's (mine)", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-projects/backup-works/.");
         assert!(tool("cp", &folder, &Env::new()).arg("-R").args([&from, &folder]).status().unwrap().success());
@@ -272,7 +272,7 @@ mod tests {
         let (folder, site) = stand_in("b-theirs");
         fs::write(folder.join("secret.json"), "theirs").unwrap();
         let f = back_up(&folder, &site).result.unwrap_err();
-        assert_eq!(f.title, "This Freshbos already has a backup code");
+        assert_eq!(f.title, "This BosBooks already has a backup code");
         assert_eq!(fs::read_to_string(folder.join("secret.json")).unwrap(), "theirs");
         let manual = f.command.replace("BACKUP_TOKEN=CODE", "BACKUP_TOKEN=theirs");
         let (shell, flag) = if cfg!(windows) { ("powershell.exe", "-Command") } else { ("/bin/sh", "-c") };
@@ -302,7 +302,7 @@ mod tests {
         let (folder, site) = stand_in("b-stuck");
         fs::write(folder.join("keep"), "").unwrap();
         let seen = back_up(&folder, &site);
-        assert_eq!(seen.result.unwrap_err().title, "The backup code is still on your Freshbos");
+        assert_eq!(seen.result.unwrap_err().title, "The backup code is still on your BosBooks");
         assert!(seen.saved.is_some());
         assert!(folder.with_file_name("App Data").join("backup-code-added").exists());
     }
@@ -323,9 +323,9 @@ mod tests {
     fn another_site_never_gets_a_code() {
         let (folder, _) = stand_in("b-other");
         let f = back_up(&folder, "http://127.0.0.1:9").result.unwrap_err();
-        assert_eq!(f.title, "No Freshbos answered at that address");
+        assert_eq!(f.title, "No BosBooks answered at that address");
         assert!(!folder.join("calls.txt").exists());
-        assert!(!is_freshbos("<html>hello</html>") && !is_freshbos(r#"{"ok":true}"#));
+        assert!(!is_bosbooks("<html>hello</html>") && !is_bosbooks(r#"{"ok":true}"#));
     }
 
     #[test]

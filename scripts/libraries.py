@@ -28,7 +28,7 @@ for p in sorted(packages, key=lambda p: (p["name"], p["version"])):
     if not files:
         without.append(f'{name}: {p["license"]}, {p["repository"]}, by {", ".join(p["authors"]) or "its contributors"}')
 
-print("The Rust libraries built into Freshbos Utilities, and their licences.\n")
+print("The Rust libraries built into BosBooks Utilities, and their licences.\n")
 print("Slint is used under the Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0.")
 print("Where a library offers a choice between the MIT License and another licence, it is used under the MIT License.\n")
 if without:

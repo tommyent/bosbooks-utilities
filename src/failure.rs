@@ -48,11 +48,11 @@ pub fn cloudflare_sign_in(folder: &Path, output: &str, result: &str) -> Option<F
         .then(|| sign_in(folder, result))
 }
 
-/// The update stopped on files that both the person and Freshbos changed.
+/// The update stopped on files that both the person and BosBooks changed.
 pub fn conflict(folder: &Path, files: &str) -> Failure {
     let mut f = failure(
         "The update clashes with your own changes",
-        "You and Freshbos changed the same files, so nothing was deployed. Someone who knows Git can combine both versions in the files below and commit them. To cancel this update and go back to your last saved version instead, paste this into Terminal. It also throws away all changes you haven't committed, in every file, not only the ones below.",
+        "You and BosBooks changed the same files, so nothing was deployed. Someone who knows Git can combine both versions in the files below and commit them. To cancel this update and go back to your last saved version instead, paste this into Terminal. It also throws away all changes you haven't committed, in every file, not only the ones below.",
         in_folder(folder, "git reset --hard"),
     );
     f.lines = files.trim_end().into();
@@ -83,15 +83,15 @@ pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> F
         }
         if has("commit or stash your changes first") {
             return failure(
-                "You have unsaved changes to Freshbos",
-                "Some Freshbos files were changed but not committed to Git, so the update stopped before touching them. Paste this into Terminal to set your changes aside, then try again. Keep that line: to bring them back later, paste the same line again with “ pop” added at the end.",
+                "You have unsaved changes to BosBooks",
+                "Some BosBooks files were changed but not committed to Git, so the update stopped before touching them. Paste this into Terminal to set your changes aside, then try again. Keep that line: to bring them back later, paste the same line again with “ pop” added at the end.",
                 in_folder(folder, "git stash"),
             );
         }
     }
     if step == Step::Clone {
         let mut f = failure(
-            "Freshbos couldn't be downloaded",
+            "BosBooks couldn't be downloaded",
             "Check your internet connection, then try again. If it stops again, these last lines say why.",
             String::new(),
         );
@@ -104,18 +104,18 @@ pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> F
         return f;
     }
     if step == Step::Deploy {
-        // docs/deploy-cloudflare.md in Freshbos describes both of these.
+        // docs/deploy-cloudflare.md in BosBooks describes both of these.
         if has("10085") || (has("r2 bucket") && has("not found")) {
             return failure(
                 "Turn on file storage at Cloudflare first",
-                "Freshbos keeps receipts and logos in Cloudflare's file storage, R2, which isn't turned on for your account. Open dash.cloudflare.com, go to Storage & databases, R2, Overview, and complete the checkout. It asks for a card, but nothing is charged up front. Then try again.",
+                "BosBooks keeps receipts and logos in Cloudflare's file storage, R2, which isn't turned on for your account. Open dash.cloudflare.com, go to Storage & databases, R2, Overview, and complete the checkout. It asks for a card, but nothing is charged up front. Then try again.",
                 String::new(),
             );
         }
         if has("register a workers.dev subdomain") {
             let mut f = failure(
                 "Pick your workers.dev name first",
-                "Cloudflare needs a name for your account's web addresses before it can put Freshbos online. Open the page below, choose a name, then try again.",
+                "Cloudflare needs a name for your account's web addresses before it can put BosBooks online. Open the page below, choose a name, then try again.",
                 String::new(),
             );
             f.lines = output
@@ -146,7 +146,7 @@ pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> F
     if step == Step::Save && has("the backup is incomplete") {
         return failure(
             "The backup didn't finish",
-            "Something changed in Freshbos while it was being copied, so nothing was saved. Try again.",
+            "Something changed in BosBooks while it was being copied, so nothing was saved. Try again.",
             String::new(),
         );
     }

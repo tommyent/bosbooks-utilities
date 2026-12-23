@@ -1,51 +1,51 @@
-<img src="docs/images/icon.png" width="96" alt="The Freshbos Utilities icon: three white bars on teal, with a mint download badge">
+<img src="docs/images/icon.png" width="96" alt="The BosBooks Utilities icon: three white bars on teal, with a mint download badge">
 
-# Freshbos Utilities
+# BosBooks Utilities
 
-An app for Mac and Windows that installs [Freshbos](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal.
+An app for Mac and Windows that installs [BosBooks](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal. BosBooks was called Freshbos until version 0.8.26, and the app works with both.
 
-<p align="center"><img src="docs/images/start.png" width="460" alt="The first screen: Install Freshbos with an Install button, and Already have Freshbos? with a Choose button"></p>
+<p align="center"><img src="docs/images/start.png" width="460" alt="The first screen: Install BosBooks with an Install button, and Already have BosBooks? with a Choose button"></p>
 
-**[Download for Mac](https://github.com/tommyent/freshbos-utilities/releases/latest)**: macOS 13.5 or later, Apple silicon.
+**[Download for Mac](https://github.com/tommyent/bosbooks-utilities/releases/latest)**: macOS 13.5 or later, Apple silicon.
 
-**[Download for Windows](https://github.com/tommyent/freshbos-utilities/releases/tag/windows-v0.3.0)**: 64-bit Windows 10 version 22H2 or Windows 11, including Windows 11 on ARM.
+**[Download for Windows](https://github.com/tommyent/bosbooks-utilities/releases/tag/windows-v0.4.0)**: 64-bit Windows 10 version 22H2 or Windows 11, including Windows 11 on ARM.
 
-There is nothing else to set up. The app brings the tools Freshbos needs (Git, Node.js and pnpm) and leaves any copies already on your computer alone.
+There is nothing else to set up. The app brings the tools BosBooks needs (Git, Node.js and pnpm) and leaves any copies already on your computer alone.
 
-## Install Freshbos
+## Install BosBooks
 
-You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). If yours is new, first turn on R2, Cloudflare's file storage, under **Storage & databases → R2**. Cloudflare asks for a card there, and Freshbos's guide explains [what is free](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md).
+You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). If yours is new, first turn on R2, Cloudflare's file storage, under **Storage & databases → R2**. Cloudflare asks for a card there, and BosBooks's guide explains [what is free](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md).
 
-1. Open Freshbos Utilities and press **Install…**. If the app already shows a Freshbos folder, choose **File → Install Freshbos…** instead.
-2. Pick an empty folder and press **Install Freshbos**.
+1. Open BosBooks Utilities and press **Install…**. If the app already shows a BosBooks folder, choose **File → Install BosBooks…** instead.
+2. Pick an empty folder and press **Install BosBooks**.
 3. If a Cloudflare page opens in your browser, approve the sign-in there.
-4. When the app says Freshbos is online, save the setup code and the encryption key in your password manager. The app doesn't keep them.
+4. When the app says BosBooks is online, save the setup code and the encryption key in your password manager. The app doesn't keep them.
 5. Open the address it shows and enter the setup code to finish.
 
-<p align="center"><img src="docs/images/install.png" width="460" alt="The app ready to install: where Freshbos is downloaded from, the folder it goes into, five steps and an Install Freshbos button"></p>
+<p align="center"><img src="docs/images/install.png" width="460" alt="The app ready to install: where BosBooks is downloaded from, the folder it goes into, five steps and an Install BosBooks button"></p>
 
 <p align="center"><img src="docs/images/online.png" width="460" alt="A finished install: the new address, and the hidden setup code and encryption key, each with a Copy button"></p>
 
-## Update Freshbos
+## Update BosBooks
 
-1. If the app doesn't show your Freshbos folder yet, press **Choose…** and pick it. The app remembers it for next time.
+1. If the app doesn't show your BosBooks folder yet, press **Choose…** and pick it. The app remembers it for next time.
 2. Press **Update**.
 
-The app gets the latest Freshbos release, installs what it needs and puts it online. If you changed Freshbos's code yourself, your changes are kept. When you and Freshbos changed the same files, the app stops before putting anything online and lists them.
+The app gets the latest BosBooks release, installs what it needs and puts it online. If you changed BosBooks's code yourself, your changes are kept. When you and BosBooks changed the same files, the app stops before putting anything online and lists them.
 
-<p align="center"><img src="docs/images/update.png" width="460" alt="A finished update: the words Freshbos is up to date, and three steps with a check mark"></p>
+<p align="center"><img src="docs/images/update.png" width="460" alt="A finished update: the words BosBooks is up to date, and three steps with a check mark"></p>
 
-**Used the Deploy to Cloudflare button?** Your copy lives on GitHub, so update it from [the banner in Freshbos](https://github.com/wesbos/freshbos/blob/main/docs/updating.md) instead.
+**Used the Deploy to Cloudflare button?** Your copy lives on GitHub, so update it from [the banner in BosBooks](https://github.com/wesbos/freshbos/blob/main/docs/updating.md) instead.
 
-## Back up Freshbos
+## Back up BosBooks
 
-1. If the app shows **Welcome**, press **Choose…** and pick your Freshbos folder. Then press **Back Up…**.
-2. Enter your Freshbos address if the app doesn't know it yet.
+1. If the app shows **Welcome**, press **Choose…** and pick your BosBooks folder. Then press **Back Up…**.
+2. Enter your BosBooks address if the app doesn't know it yet.
 3. Press **Choose Where to Save…** and pick a folder.
 
-The app saves every record and uploaded file into a new folder there. If your Freshbos holds more than one business, it covers the first one. Getting access usually takes less than a minute, or up to 5 minutes while someone is using Freshbos.
+The app saves every record and uploaded file into a new folder there. If your BosBooks holds more than one business, it covers the first one. Getting access usually takes less than a minute, or up to 5 minutes while someone is using BosBooks.
 
-Keep the backup private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use **Settings → Backups → Restore from backup** in Freshbos with the `database.sql` file. Uploaded files go back [by hand](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md#backups).
+Keep the backup private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use **Settings → Backups → Restore from backup** in BosBooks with the `database.sql` file. Uploaded files go back [by hand](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md#backups).
 
 <p align="center"><img src="docs/images/backup.png" width="460" alt="A finished backup: the folder it was saved in with a Show in Finder button, and four steps with a check mark"></p>
 
@@ -55,35 +55,39 @@ The app says what went wrong and what to do. When the fix is a command, there is
 
 ## What it connects to
 
-Freshbos Utilities downloads Freshbos from its GitHub repository and packages from the npm registry, and signs in to Cloudflare with Cloudflare's own command-line tool. For a backup it also connects to your Freshbos: it adds a code that can only read, uses it, and removes it again. It has no server or analytics of its own.
+BosBooks Utilities downloads BosBooks from its GitHub repository and packages from the npm registry, and signs in to Cloudflare with Cloudflare's own command-line tool. For a backup it also connects to your BosBooks: it adds a code that can only read, uses it, and removes it again. It has no server or analytics of its own.
 
-It keeps the folder you chose, your Freshbos address and the output of the last run in `~/Library/Application Support/com.tommyent.freshbos-utilities` on a Mac and `%LOCALAPPDATA%\Freshbos Utilities` on Windows. On Windows, Cloudflare's tool keeps your sign-in in a file in your user folder that isn't encrypted, so use the app on an account that only you use.
+It keeps the folder you chose, your BosBooks address and the output of the last run in `~/Library/Application Support/com.tommyent.bosbooks-utilities` on a Mac and `%LOCALAPPDATA%\BosBooks Utilities` on Windows. On Windows, Cloudflare's tool keeps your sign-in in a file in your user folder that isn't encrypted, so use the app on an account that only you use.
 
 ## Install the app
 
 ### Mac
 
-1. Download the disk image (`.dmg`) from [Releases](https://github.com/tommyent/freshbos-utilities/releases/latest).
-2. Open it and drag Freshbos Utilities to Applications.
+1. Download the disk image (`.dmg`) from [Releases](https://github.com/tommyent/bosbooks-utilities/releases/latest).
+2. Open it and drag BosBooks Utilities to Applications.
 3. Open it from Applications. When macOS asks whether to open an app downloaded from the internet, choose **Open**.
 
-The app updates itself: it asks once whether to look for new versions on its own, and **Freshbos Utilities → Check for Updates…** looks right away. Version 0.2.0 can't yet, so replace that one by hand.
+The app updates itself: it asks once whether to look for new versions on its own, and **BosBooks Utilities → Check for Updates…** looks right away.
+
+**Have Freshbos Utilities?** That was this app's name until 0.4.0, and it can't update to the new one by itself. Install BosBooks Utilities, move Freshbos Utilities to the Trash, then choose your folder again.
 
 ### Windows
 
-1. Download `Freshbos-Utilities-Windows-0.3.0-Setup.exe` from [the Windows release](https://github.com/tommyent/freshbos-utilities/releases/tag/windows-v0.3.0).
+1. Download `BosBooks-Utilities-Windows-0.4.0-Setup.exe` from [the Windows release](https://github.com/tommyent/bosbooks-utilities/releases/tag/windows-v0.4.0).
 2. Open it. The app isn't signed, so if Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway**.
-3. Open Freshbos Utilities from the Start menu.
+3. Open BosBooks Utilities from the Start menu.
 
-Setup installs for your account only. If your PC doesn't have the Microsoft Visual C++ runtime that Freshbos's tools need, Setup first downloads it from Microsoft and opens its installer, which asks for an administrator. The app updates itself: it asks once whether to look for new versions each time it opens, and **Help → Check for Updates…** looks right away. Version 0.2.0 can't yet, so run the newer Setup over that one. To remove it, use **Settings → Apps → Installed apps**.
+Setup installs for your account only. If your PC doesn't have the Microsoft Visual C++ runtime that BosBooks's tools need, Setup first downloads it from Microsoft and opens its installer, which asks for an administrator. The app updates itself: it asks once whether to look for new versions each time it opens, and **Help → Check for Updates…** looks right away. To remove it, use **Settings → Apps → Installed apps**.
+
+**Have Freshbos Utilities?** That was this app's name until 0.4.0, and it can't update to the new one by itself. Install BosBooks Utilities, remove Freshbos Utilities under **Settings → Apps → Installed apps**, then choose your folder again.
 
 ## Build from source
 
 On a Mac, you need [Rust](https://rustup.rs) and Xcode.
 
 ```sh
-git clone https://github.com/tommyent/freshbos-utilities.git && cd freshbos-utilities
-scripts/bundle.sh      # downloads the tools, then builds dist/Freshbos Utilities.app
+git clone https://github.com/tommyent/bosbooks-utilities.git && cd bosbooks-utilities
+scripts/bundle.sh      # downloads the tools, then builds dist/BosBooks Utilities.app
 cargo test
 ```
 
@@ -98,6 +102,6 @@ powershell -ExecutionPolicy Bypass -File windows\build.ps1    # tests, then buil
 
 ## License
 
-[MIT](LICENSE). This is an independent app and not part of the Freshbos project.
+[MIT](LICENSE). This is an independent app. It isn't part of the BosBooks project or affiliated with FreshBooks.
 
 The app includes Git (GPL 2.0), Node.js and pnpm, listed with their licenses and sources in the notices for [Mac](scripts/NOTICES.txt) and [Windows](windows/NOTICES.txt). Each release has Git's source code beside the download. The window is made with [Slint](https://slint.dev).

@@ -24,7 +24,7 @@ impl Held {
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "FreshbosUtilitiesUpdaterDelegate"]
+    #[name = "BosBooksUtilitiesUpdaterDelegate"]
     #[ivars = Held]
     struct Delegate;
 

@@ -1,1 +1,1 @@
-echo "Already up to date with Freshbos v0.8.22."
+echo "Already up to date with BosBooks v0.8.22."

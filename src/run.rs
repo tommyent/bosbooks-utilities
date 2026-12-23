@@ -29,12 +29,12 @@ impl Step {
 
     pub fn name(self) -> &'static str {
         match self {
-            Step::Clone => "Download Freshbos",
-            Step::Update => "Get the latest Freshbos",
+            Step::Clone => "Download BosBooks",
+            Step::Update => "Get the latest BosBooks",
             Step::Install => "Install what it needs",
             Step::SignIn => "Sign in to Cloudflare",
             Step::Deploy => "Put it online",
-            Step::Address => "Tell Freshbos its address",
+            Step::Address => "Tell BosBooks its address",
             Step::Allow => "Give the backup access",
             Step::Save => "Save it on this Mac",
             Step::Remove => "Remove the access again",
@@ -63,7 +63,7 @@ pub enum Event {
     Output(String),
     /// A new install is online, at this address when deploy's output shows one.
     Online(Option<String>),
-    /// This folder's Freshbos is at this address.
+    /// This folder's BosBooks is at this address.
     Address(String),
     /// A backup is in this folder.
     Saved(PathBuf),
@@ -168,7 +168,7 @@ impl<'a> Run<'a> {
         // Without the project's own copy, `pnpm exec cf` would run any other cf on this Mac.
         if !self.folder.join("node_modules/.bin/cf").exists() {
             return Err(failure(
-                "Freshbos didn't install completely",
+                "BosBooks didn't install completely",
                 "Cloudflare's tool, cf, is missing from the folder after installing. Try again.",
                 String::new(),
             ));
@@ -207,7 +207,7 @@ pub fn random(bytes: usize, form: &str) -> io::Result<String> {
     if out.status.success() && !text.is_empty() { Ok(text) } else { Err(io::Error::other("Node made no random key")) }
 }
 
-/// The two secrets a new Freshbos gets with its first deploy.
+/// The two secrets a new BosBooks gets with its first deploy.
 #[derive(Clone)]
 pub struct Keys {
     pub encryption: String,
@@ -256,7 +256,7 @@ fn address(output: &str) -> Option<String> {
         .map(String::from)
 }
 
-/// Installs a new Freshbos into `folder`, which is empty or holds the clone of an earlier try.
+/// Installs a new BosBooks into `folder`, which is empty or holds the clone of an earlier try.
 pub fn install(
     shell: &str,
     repo: Option<&str>,
@@ -277,22 +277,22 @@ pub fn install(
     run.install_tools()?;
     run.step(Step::SignIn, "pnpm", &["exec", "cf", "auth", "login"])?;
 
-    // Deploying over a Freshbos that is already online would replace its encryption key, and its
+    // Deploying over a BosBooks that is already online would replace its encryption key, and its
     // saved settings could never be read again. So deploy only when Cloudflare says that no such
     // Worker exists (its code 10007).
     let out = run.quiet("pnpm", &["exec", "cf", "workers", "secrets", "list"]).map_err(broke)?;
     let text = plain(&[out.stdout, out.stderr].concat());
     if out.status.success() {
         return Err(failure(
-            "This Cloudflare account already has Freshbos",
-            "Installing again would lock the Freshbos that is already online out of its saved settings, so nothing was put online. To update it, choose its folder with Change… and press Update. If it's left from an install that never finished, delete the Worker named freshbos in the Cloudflare dashboard, then try again.",
+            "This Cloudflare account already has BosBooks",
+            "Installing again would lock the BosBooks that is already online out of its saved settings, so nothing was put online. To update it, choose its folder with Change… and press Update. If it's left from an install that never finished, delete the Worker named freshbos in the Cloudflare dashboard, then try again.",
             String::new(),
         ));
     }
     if !text.contains("10007") {
         let mut f = failure(
             "The app couldn't check your Cloudflare account",
-            "Before installing, the app makes sure no Freshbos is online there already. That check failed, so nothing was put online. These are the last lines it printed:",
+            "Before installing, the app makes sure no BosBooks is online there already. That check failed, so nothing was put online. These are the last lines it printed:",
             String::new(),
         );
         f.lines = last_lines(&text);
@@ -308,7 +308,7 @@ pub fn install(
     on(Event::Online(address.clone()));
     let Some(address) = address else {
         let mut f = failure(
-            "Freshbos is online, but its address wasn't found",
+            "BosBooks is online, but its address wasn't found",
             "Open the Cloudflare dashboard, then Workers & Pages, then freshbos to see it. These are the last lines the deploy printed:",
             String::new(),
         );
@@ -320,7 +320,7 @@ pub fn install(
     let set = ["exec", "cf", "workers", "secrets", "update", "APP_URL", "--type", "secret_text", "--text", &address];
     run.step(Step::Address, "pnpm", &set).map_err(|_| {
         failure(
-            "Freshbos is online, but doesn't know its address yet",
+            "BosBooks is online, but doesn't know its address yet",
             "It works, but links in the emails it sends need the address. Paste this into Terminal to set it.",
             in_folder(folder, &format!("pnpm {}", set.join(" "))),
         )
@@ -340,7 +340,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("freshbos-utilities-tests/{}/{name}", std::process::id()))
+        std::env::temp_dir().join(format!("bosbooks-utilities-tests/{}/{name}", std::process::id()))
     }
 
     /// Runs a project; returns the steps that finished, the shown output and the result.
@@ -430,7 +430,7 @@ mod tests {
     #[test]
     fn git_has_a_name_to_commit_with_unless_the_person_set_one() {
         let (vars, home) = bare("name");
-        assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "freshbos-utilities@localhost");
+        assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "bosbooks-utilities@localhost");
         fs::write(home.join(".gitconfig"), "[user]\n\temail = me@example.com\n").unwrap();
         assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "me@example.com");
     }
@@ -447,7 +447,7 @@ mod tests {
     }
     #[test]
     fn uncommitted_changes() {
-        fails("uncommitted-changes", 0, "You have unsaved changes to Freshbos", "git stash");
+        fails("uncommitted-changes", 0, "You have unsaved changes to BosBooks", "git stash");
     }
     /// Follows the message on a Mac without Git: set the changes aside, then bring them back.
     #[test]
@@ -608,20 +608,20 @@ mod tests {
         assert_eq!((f.title.as_str(), f.lines.as_str()), ("Pick your workers.dev name first", "https://dash.cloudflare.com/0123456789abcdef/workers/onboarding"));
     }
     #[test]
-    fn install_never_deploys_over_an_existing_freshbos() {
+    fn install_never_deploys_over_an_existing_bosbooks() {
         let (folder, _, _, result) = install_from("install-already-online", "i-online");
-        assert_eq!(result.unwrap_err().title, "This Cloudflare account already has Freshbos");
+        assert_eq!(result.unwrap_err().title, "This Cloudflare account already has BosBooks");
         assert!(!fs::read_to_string(folder.join("calls.txt")).unwrap().contains("deploy"));
     }
     #[test]
     fn install_rechecks_after_signing_in_again() {
         let (folder, _, _, result) = install_from("install-no-r2", "i-retry");
         assert_eq!(result.unwrap_err().title, "Turn on file storage at Cloudflare first");
-        // The second sign-in selects an account that already has Freshbos.
+        // The second sign-in selects an account that already has BosBooks.
         fs::copy(stand_in("install-already-online/cf/cf.sh"), folder.join("cf/cf.sh")).unwrap();
         let keys = Keys { encryption: "test-key".into(), setup: "test-code".into() };
         let result = install("/bin/zsh", None, &folder, &temp("i-retry/log"), &keys, |_| {});
-        assert_eq!(result.unwrap_err().title, "This Cloudflare account already has Freshbos");
+        assert_eq!(result.unwrap_err().title, "This Cloudflare account already has BosBooks");
         let calls = fs::read_to_string(folder.join("calls.txt")).unwrap();
         assert_eq!(calls.matches("deploy --secrets-file").count(), 1);
     }
@@ -631,7 +631,7 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         let keys = Keys { encryption: "k".into(), setup: "s".into() };
         let result = install("/bin/zsh", Some("/nowhere/freshbos.git"), &folder, &temp("i-clone/log"), &keys, |_| {});
-        assert_eq!(result.unwrap_err().title, "Freshbos couldn't be downloaded");
+        assert_eq!(result.unwrap_err().title, "BosBooks couldn't be downloaded");
     }
 
     #[test]

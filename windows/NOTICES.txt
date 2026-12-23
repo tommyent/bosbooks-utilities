@@ -1,4 +1,4 @@
-Freshbos Utilities includes these programs. Each keeps its own licence.
+BosBooks Utilities includes these programs. Each keeps its own licence.
 
 Git for Windows 2.56.1.2 (MinGit), GNU General Public License version 2: see git/LICENSE.txt
   Left out: Git Credential Manager and the document converters. usr/bin/bash.exe is a copy of its sh.exe.

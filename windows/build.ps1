@@ -1,4 +1,4 @@
-# Tests the app and builds dist\Freshbos-Utilities-Windows-<version>-Setup.exe. Run windows/fetch-tools.sh first.
+# Tests the app and builds dist\BosBooks-Utilities-Windows-<version>-Setup.exe. Run windows/fetch-tools.sh first.
 # Needs Rust (MSVC), Visual Studio Build Tools with the x64 C++ tools and a Windows SDK, and Inno Setup 6.7.x.
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
