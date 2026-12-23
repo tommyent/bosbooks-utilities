@@ -138,6 +138,28 @@ component FolderCard inherits Rectangle {
     }
 }
 
+// One of the two ways to begin, with its button.
+component StartCard inherits Rectangle {
+    in property <string> name;
+    in property <string> text;
+    in property <image> icon;
+    background: Look.card;
+    border-radius: 9px;
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 13px;
+        VerticalLayout { alignment: center; Icon { size: 24px; source: root.icon; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.name; font-weight: 600; }
+            Text { text: root.text; color: Look.quiet; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; @children }
+    }
+}
+
 component StepRow inherits HorizontalLayout {
     in property <string> name;
     in property <StepState> state;
@@ -261,17 +283,17 @@ component Note inherits HorizontalLayout {
 }
 
 export component About inherits Window {
-    title: "About Freshbos Updater";
+    title: "About Freshbos Utilities";
     width: 340px;
     VerticalBox {
-        Text { text: "Freshbos Updater"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+        Text { text: "Freshbos Utilities"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
         Text { text: "Version 0.1.0"; horizontal-alignment: center; }
         AboutSlint { height: 130px; }
     }
 }
 
 export component App inherits Window {
-    title: "Freshbos Updater";
+    title: "Freshbos Utilities";
     preferred-width: 580px;
     preferred-height: 580px;
     min-width: 460px;
@@ -326,7 +348,7 @@ export component App inherits Window {
         }
         Menu {
             title: "Help";
-            MenuItem { title: "About Freshbos Updater"; activated => { root.show-about(); } }
+            MenuItem { title: "About Freshbos Utilities"; activated => { root.show-about(); } }
         }
     }
 
@@ -363,7 +385,7 @@ export component App inherits Window {
                                 : root.installing ? (root.running ? "Installing Freshbos" : "Install Freshbos")
                                 : root.backing-up ? (root.running ? "Backing up Freshbos" : "Back up Freshbos")
                                 : root.finished ? "Freshbos is up to date"
-                                : root.running ? "Updating Freshbos" : "Update Freshbos";
+                                : root.running ? "Updating Freshbos" : root.folder == "" ? "Welcome" : "Update Freshbos";
                             font-size: 22px;
                             font-weight: 700;
                             wrap: word-wrap;
@@ -374,7 +396,7 @@ export component App inherits Window {
                                 : root.installing ? "This downloads Freshbos from " + root.short(root.repo) + " and puts it online in your Cloudflare account."
                                 : root.backing-up ? "Save every record and uploaded file on this Mac. With more than one business, it covers the first."
                                 : root.finished ? "The latest version is online."
-                                : root.folder == "" ? "Choose the folder you installed Freshbos into, or install it."
+                                : root.folder == "" ? "Install Freshbos here, then come back to update it or back it up."
                                 : "Get the latest version and put it online.";
                             color: Look.quiet;
                             wrap: word-wrap;
@@ -401,10 +423,22 @@ export component App inherits Window {
                     button: "Show in Finder";
                     clicked => { root.show-in-finder(root.saved); }
                 }
-                if root.saved == "" && !root.online: FolderCard {
+                if root.folder == "": StartCard {
+                    name: "Install Freshbos";
+                    text: "Puts a new Freshbos online in your own Cloudflare account.";
+                    icon: @image-url("icons/download.svg");
+                    PushButton { text: "Install…"; primary: true; clicked => { root.choose-new-folder(); } }
+                }
+                if root.folder == "": StartCard {
+                    name: "Already have Freshbos?";
+                    text: "Choose its folder to update it or back it up.";
+                    icon: @image-url("icons/folder.svg");
+                    PushButton { text: "Choose…"; clicked => { root.choose-folder(); } }
+                }
+                if root.folder != "" && root.saved == "" && !root.online: FolderCard {
                     name: root.installing ? "Install location" : "Freshbos folder";
-                    path: root.folder == "" ? "None chosen" : root.short(root.folder);
-                    button: root.folder == "" ? "Choose…" : "Change…";
+                    path: root.short(root.folder);
+                    button: "Change…";
                     enabled: !root.running;
                     clicked => { root.choose-folder(); }
                 }
@@ -524,12 +558,6 @@ export component App inherits Window {
             }
             Rectangle { horizontal-stretch: 1; }
             if root.online && !root.running: PushButton { text: "I've saved them"; primary: true; clicked => { root.keys-saved(); } }
-            if !root.online && !root.installing && root.folder == "": PushButton {
-                text: "Install Freshbos…";
-                icon: @image-url("icons/download.svg");
-                primary: true;
-                clicked => { root.choose-new-folder(); }
-            }
             if !root.online && root.installing: PushButton {
                 text: root.running ? "Installing…" : "Install Freshbos";
                 icon: @image-url("icons/download.svg");

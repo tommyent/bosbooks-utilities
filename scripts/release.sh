@@ -12,7 +12,7 @@ umask 022
 cd "$(dirname "$0")/.."
 
 # --- this project: edit this block ---
-NAME="Freshbos Updater"                   # the app and its program; the DMG is Freshbos-Updater-<version>.dmg
+NAME="Freshbos Utilities"                   # the app and its program; the DMG is Freshbos-Utilities-<version>.dmg
 INPUTS=(src ui scripts build.rs Cargo.toml Cargo.lock AppIcon.icon LICENSE)   # what a release is built from: all of it must be committed
 ENTITLEMENTS=                             # the app's .entitlements file, or empty for none
 NEEDS=()                                  # entitlements the app must carry, e.g. (com.apple.security.device.audio-input)

@@ -62,7 +62,7 @@ pub fn check_install(folder: &Path, downloaded: bool) -> Result<(), String> {
 
 pub fn data_dir() -> PathBuf {
     let home = env::var_os("HOME").unwrap_or_default();
-    PathBuf::from(home).join("Library/Application Support/com.tommyent.freshbos-updater")
+    PathBuf::from(home).join("Library/Application Support/com.tommyent.freshbos-utilities")
 }
 
 pub fn remember(folder: &Path, data: &Path) -> io::Result<()> {
@@ -96,7 +96,7 @@ mod tests {
 
     /// A folder with the stand-in's package.json, and its own Git history or none.
     fn copy_of(name: &str, git: bool) -> PathBuf {
-        let folder = env::temp_dir().join(format!("freshbos-updater-tests/{}/copy-{name}-{git}", std::process::id()));
+        let folder = env::temp_dir().join(format!("freshbos-utilities-tests/{}/copy-{name}-{git}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         fs::copy(stand_in(name).join("package.json"), folder.join("package.json")).unwrap();
         if git {
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn a_new_copy_never_goes_into_a_folder_that_is_there() {
-        let home = env::temp_dir().join(format!("freshbos-updater-tests/{}/new-copy", std::process::id()));
+        let home = env::temp_dir().join(format!("freshbos-utilities-tests/{}/new-copy", std::process::id()));
         fs::create_dir_all(&home).unwrap();
         assert!(new_copy(&home, "repo").ends_with("git clone repo freshbos"));
         fs::create_dir(home.join("freshbos")).unwrap();
@@ -128,7 +128,7 @@ mod tests {
         assert!(check(&stand_in("not-freshbos")).unwrap_err().contains("“my-other-site”"));
         assert!(check(&stand_in("")).unwrap_err().contains("no package.json"));
 
-        let old = env::temp_dir().join(format!("freshbos-updater-tests/{}/old", std::process::id()));
+        let old = env::temp_dir().join(format!("freshbos-utilities-tests/{}/old", std::process::id()));
         fs::create_dir_all(&old).unwrap();
         fs::write(old.join("package.json"), r#"{"name":"freshbos","scripts":{"deploy":"x"}}"#).unwrap();
         assert!(check(&old).unwrap_err().contains("no “update:freshbos” command"));
@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn installs_only_into_an_empty_folder_or_an_earlier_try() {
-        let empty = env::temp_dir().join(format!("freshbos-updater-tests/{}/empty", std::process::id()));
+        let empty = env::temp_dir().join(format!("freshbos-utilities-tests/{}/empty", std::process::id()));
         fs::create_dir_all(&empty).unwrap();
         fs::write(empty.join(".DS_Store"), "").unwrap();
         assert_eq!(check_install(&empty, false), Ok(()));
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn remembers_the_folder() {
-        let data = env::temp_dir().join(format!("freshbos-updater-tests/{}/data", std::process::id()));
+        let data = env::temp_dir().join(format!("freshbos-utilities-tests/{}/data", std::process::id()));
         assert_eq!(remembered(&data), None);
         remember(&stand_in("works"), &data).unwrap();
         assert_eq!(remembered(&data), Some(stand_in("works")));

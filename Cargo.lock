@@ -1297,8 +1297,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "freshbos-updater"
-version = "0.1.0"
+name = "freshbos-utilities"
+version = "0.2.0"
 dependencies = [
  "libc",
  "rfd",

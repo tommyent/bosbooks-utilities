@@ -184,7 +184,7 @@ mod tests {
     /// A copy of the backup stand-in, and a site that knows the code the stand-in cf saved.
     /// It accepts the code only from the third time it's asked, as a database in use does.
     fn stand_in(name: &str) -> (PathBuf, String) {
-        let folder = std::env::temp_dir().join(format!("freshbos-updater-tests/{}/{name}/It's (mine)", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("freshbos-utilities-tests/{}/{name}/It's (mine)", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-projects/backup-works/.");
         assert!(Command::new("/bin/cp").arg("-R").args([&from, &folder]).status().unwrap().success());

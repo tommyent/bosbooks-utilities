@@ -8,4 +8,4 @@ The `backup-works` folder is for the backup tests, which bring their own stand-i
 
 The `install-*` folders are for Install. They bring their own stub `cf`, so the real one is never run. Quit the app, then open it with:
 
-    test-projects/preview-install.sh install-works "dist/Freshbos Updater.app"
+    test-projects/preview-install.sh install-works "dist/Freshbos Utilities.app"

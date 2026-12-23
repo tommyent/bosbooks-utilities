@@ -92,9 +92,9 @@ pub fn detached(program: impl AsRef<OsStr>) -> Command {
 /// The environment of the person's login shell. An app opened from Finder doesn't get it, and it
 /// can hold what cf needs, such as CLOUDFLARE_ACCOUNT_ID or a proxy.
 fn shell_env(shell: &str) -> Env {
-    const MARK: &str = "FRESHBOS-UPDATER-ENV\n";
+    const MARK: &str = "FRESHBOS-UTILITIES-ENV\n";
     let child = detached(shell)
-        .args(["-ilc", "echo FRESHBOS-UPDATER-ENV; /usr/bin/env -0"])
+        .args(["-ilc", "echo FRESHBOS-UTILITIES-ENV; /usr/bin/env -0"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn();
@@ -390,7 +390,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("freshbos-updater-tests/{}/{name}", std::process::id()))
+        std::env::temp_dir().join(format!("freshbos-utilities-tests/{}/{name}", std::process::id()))
     }
 
     /// Runs a project; returns the steps that finished, the shown output and the result.
@@ -450,7 +450,7 @@ mod tests {
     fn git_has_a_name_to_commit_with_unless_the_person_set_one() {
         let shell = bare_shell("name");
         let vars = shell_env(shell.to_str().unwrap());
-        assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "freshbos-updater@localhost");
+        assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "freshbos-utilities@localhost");
         fs::write(shell.with_file_name(".gitconfig"), "[user]\n\temail = me@example.com\n").unwrap();
         assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "me@example.com");
     }
