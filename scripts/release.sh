@@ -22,8 +22,12 @@ build() {                                 # $1: where the built app must end up
 # ---
 
 PROFILE="${NOTARY_PROFILE:-notary}"
-DRY=0; [[ "${1:-}" == --dry-run ]] && DRY=1
 fail() { print -u2 -- "release: $1"; exit 1 }
+DRY=0
+if (( $# )); then
+    [[ $# == 1 && "$1" == --dry-run ]] || fail "usage: scripts/release.sh [--dry-run]"
+    DRY=1
+fi
 
 if [[ -z "${DEVELOPER_ID:-}" ]]; then
     IDS=("${(@f)$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)"$/\1/p' | sort -u)}")
