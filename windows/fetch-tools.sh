@@ -34,4 +34,4 @@ unzip -qoj "$node" "$root/node.exe" "$root/LICENSE" -d tools/windows/node
 unzip -qo "$pnpm" -d tools/windows/pnpm
 cp windows/run.cmd windows/gitconfig windows/NOTICES.txt tools/windows/
 cp LICENSE tools/windows/LICENSE.txt
-python3 -I scripts/libraries.py x86_64-pc-windows-msvc > tools/windows/LIBRARIES.txt
+python3 -I -X utf8 scripts/libraries.py x86_64-pc-windows-msvc > tools/windows/LIBRARIES.txt
