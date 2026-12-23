@@ -193,6 +193,22 @@ fn choose_folder(weak: Weak<App>, title: &'static str, then: fn(&App, &Path)) {
     });
 }
 
+/// Change… while installing: a folder that holds Freshbos already is one to update, any other one to install into.
+fn use_any_folder(app: &App, folder: &Path) {
+    if project::check(folder).is_ok() { use_folder(app, folder) } else { use_new_folder(app, folder) }
+}
+
+/// A path or address as the window shows it.
+fn short(text: &str, home: &str) -> String {
+    if let Some(address) = text.strip_prefix("https://") {
+        return address.trim_end_matches(".git").into();
+    }
+    match text.strip_prefix(home) {
+        Some(rest) if !home.is_empty() && rest.starts_with('/') => format!("~{rest}"),
+        _ => text.into(),
+    }
+}
+
 fn copy(text: &str) {
     if let Ok(mut child) = Command::new("/usr/bin/pbcopy").env("LANG", "en_US.UTF-8").stdin(Stdio::piped()).spawn() {
         if let Some(mut stdin) = child.stdin.take() {
@@ -205,6 +221,8 @@ fn copy(text: &str) {
 fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
     let about = About::new()?;
+    let home = std::env::var("HOME").unwrap_or_default();
+    app.on_short(move |text| short(&text, &home).into());
     // Freshbos's update script reads the same variable; the stand-ins set it.
     app.set_repo(std::env::var("FRESHBOS_UPSTREAM_URL").unwrap_or_else(|_| REPO.into()).into());
     reset(&app);
@@ -213,7 +231,13 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let weak = app.as_weak();
-    app.on_choose_folder(move || choose_folder(weak.clone(), "Choose your Freshbos folder", use_folder));
+    app.on_choose_folder(move || {
+        if weak.unwrap().get_installing() {
+            choose_folder(weak.clone(), "Choose an empty folder for Freshbos", use_any_folder);
+        } else {
+            choose_folder(weak.clone(), "Choose your Freshbos folder", use_folder);
+        }
+    });
     let weak = app.as_weak();
     app.on_choose_new_folder(move || {
         choose_folder(weak.clone(), "Choose an empty folder for Freshbos", use_new_folder);
@@ -245,6 +269,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let _ = Command::new("/usr/bin/open").arg("-R").arg(folder.as_str()).status();
     });
     app.on_copy(|text| copy(&text));
+    app.on_open(|address| {
+        if address.starts_with("https://") {
+            let _ = Command::new("/usr/bin/open").arg(address.as_str()).status();
+        }
+    });
     app.on_show_about(move || {
         let _ = about.show();
     });
@@ -258,4 +287,17 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     app.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short;
+
+    #[test]
+    fn shows_paths_and_addresses_shortly() {
+        assert_eq!(short("/Users/you/freshbos", "/Users/you"), "~/freshbos");
+        assert_eq!(short("/Users/younger/freshbos", "/Users/you"), "/Users/younger/freshbos");
+        assert_eq!(short("/Volumes/Disk/freshbos", ""), "/Volumes/Disk/freshbos");
+        assert_eq!(short("https://github.com/wesbos/freshbos.git", "/Users/you"), "github.com/wesbos/freshbos");
+    }
 }

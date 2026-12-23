@@ -4,7 +4,7 @@
 
 A Mac app that installs [Freshbos](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal.
 
-<p align="center"><img src="docs/images/install.png" width="460" alt="The app ready to install: the folder Freshbos goes into, where it is downloaded from, an Install button and five steps"></p>
+<p align="center"><img src="docs/images/install.png" width="460" alt="The app ready to install: where Freshbos is downloaded from, the folder it goes into, five steps and an Install Freshbos button"></p>
 
 **[Download for Mac](https://github.com/tommyent/freshbos-updater/releases/latest)**: macOS 13.5 or later, Apple silicon.
 
@@ -15,12 +15,12 @@ There is nothing else to set up. The app brings the tools Freshbos needs (Git, N
 You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). If yours is new, first turn on R2, Cloudflare's file storage, under **Storage & databases → R2**. Cloudflare asks for a card there, and Freshbos's guide explains [what is free](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md).
 
 1. Open Freshbos Updater and choose **Install Freshbos…**.
-2. Pick an empty folder and press **Install**.
+2. Pick an empty folder and press **Install Freshbos**.
 3. If a Cloudflare page opens in your browser, approve the sign-in there.
 4. When the app says Freshbos is online, save the setup code and the encryption key in your password manager. The app doesn't keep them.
 5. Open the address it shows and enter the setup code to finish.
 
-<p align="center"><img src="docs/images/online.png" width="460" alt="A finished install: five steps marked Done, then the new address, setup code and encryption key, each with a Copy button"></p>
+<p align="center"><img src="docs/images/online.png" width="460" alt="A finished install: the new address, and the hidden setup code and encryption key, each with a Copy button"></p>
 
 ## Update Freshbos
 
@@ -29,7 +29,7 @@ You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). If yours i
 
 The app gets the latest Freshbos release, installs what it needs and puts it online. If you changed Freshbos's code yourself, your changes are kept. When you and Freshbos changed the same files, the app stops before putting anything online and lists them.
 
-<p align="center"><img src="docs/images/update.png" width="460" alt="A finished update: three steps marked Done and the words Freshbos is updated and online"></p>
+<p align="center"><img src="docs/images/update.png" width="460" alt="A finished update: the words Freshbos is up to date, and three steps with a check mark"></p>
 
 **Used the Deploy to Cloudflare button?** Your copy lives on GitHub, so update it from [the banner in Freshbos](https://github.com/wesbos/freshbos/blob/main/docs/updating.md) instead.
 
@@ -43,11 +43,11 @@ The app saves every record and uploaded file into a new folder there. If your Fr
 
 Keep the backup private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use **Settings → Backups → Restore from backup** in Freshbos with the `database.sql` file. Uploaded files go back [by hand](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md#backups).
 
-<p align="center"><img src="docs/images/backup.png" width="460" alt="A finished backup: four steps marked Done, then the folder it was saved in and a Show in Finder button"></p>
+<p align="center"><img src="docs/images/backup.png" width="460" alt="A finished backup: the folder it was saved in with a Show in Finder button, and four steps with a check mark"></p>
 
 ## If something stops
 
-The app says what went wrong and what to do. When the fix is a command, there is a **Copy** button for it, and the command works in Terminal without installing anything. To see everything the tools printed, turn on **Show what the commands print**.
+The app says what went wrong and what to do. When the fix is a command, there is a **Copy** button for it, and the command works in Terminal without installing anything. To see everything the tools printed, press **Show log**.
 
 ## What it connects to
 

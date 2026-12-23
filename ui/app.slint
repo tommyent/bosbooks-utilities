@@ -1,4 +1,4 @@
-import { AboutSlint, LineEdit, Palette, ScrollView, Spinner, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
+import { AboutSlint, LineEdit, Palette, ScrollView, TextEdit, VerticalBox } from "std-widgets.slint";
 
 export enum StepState { waiting, running, done, failed }
 
@@ -11,57 +11,49 @@ export struct FailureText {
 
 global Look {
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> window: self.dark ? #1e1e20 : #ffffff;
+    out property <color> card: self.dark ? #2b2b2e : #eff1f3;
+    out property <color> line: self.dark ? #ffffff24 : #0000001f;
+    out property <color> quiet: self.dark ? #a9a9b0 : #63636b;
     out property <color> accent: self.dark ? #118077 : #0f766e;
-    out property <color> on-accent: #ffffff;
+    out property <color> icon: self.dark ? #3fb5aa : #0f766e;
+    out property <color> done: self.dark ? #1d4a45 : #d8f3ec;
+    out property <color> bad: self.dark ? #ff7b72 : #c4302b;
+    out property <color> bad-face: self.dark ? #4a2422 : #fbe3e1;
+    out property <color> notice: self.dark ? #3d3020 : #fdf1df;
+    out property <color> notice-icon: self.dark ? #f0b04f : #b8690a;
 }
 
-// The toolkit's own button puts a gradient on a primary one, and no setting removes it.
-component PushButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> primary;
+component Icon inherits Image {
+    in property <length> size: 18px;
+    width: self.size;
+    height: self.size;
+    colorize: Look.icon;
+    accessible-role: none;
+}
+
+// A click area that the keyboard reaches too. The toolkit's own button puts a gradient on a primary one.
+component Press inherits Rectangle {
+    in property <string> label;
     in property <bool> enabled: true;
+    out property <bool> hover: touch.has-hover;
+    out property <bool> down: touch.pressed;
     callback clicked();
-
-    property <color> face: root.primary && root.enabled ? Look.accent : Look.dark ? #ffffff1c : #ffffff;
-    property <color> shade: root.primary && root.enabled ? #000000 : Look.dark ? #ffffff : #000000;
-
-    height: 28px;
-    min-width: max(72px, label.preferred-width + 28px);
-    horizontal-stretch: 0;
-    border-radius: 7px;
-    background: root.face;
-    border-width: root.primary && root.enabled ? 0px : 1px;
-    border-color: Look.dark ? #ffffff1f : #00000026;
-    opacity: root.enabled ? 1 : 0.5;
     forward-focus: keys;
-
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.label;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-
     if keys.has-focus: Rectangle {
         x: -3px;
         y: -3px;
         width: parent.width + 6px;
         height: parent.height + 6px;
-        border-radius: 10px;
+        border-radius: root.border-radius + 3px;
         border-width: 2px;
         border-color: Look.accent.with-alpha(0.55);
     }
-    Rectangle {
-        border-radius: parent.border-radius;
-        background: root.shade.with-alpha(!root.enabled ? 0 : touch.pressed ? 0.16 : touch.has-hover ? 0.07 : 0);
-        animate background { duration: 100ms; }
-    }
-    label := Text {
-        text: root.text;
-        color: root.primary && root.enabled ? Look.on-accent : Palette.foreground;
-        font-weight: root.primary ? 600 : 400;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        accessible-role: none;
-    }
+    @children
     touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
     keys := FocusScope {
         x: 0;
@@ -77,32 +69,110 @@ component PushButton inherits Rectangle {
     }
 }
 
+component PushButton inherits Press {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary;
+    property <bool> filled: root.primary && root.enabled;
+    property <color> ink: root.filled ? #ffffff : Palette.foreground;
+    label: root.text;
+    height: 30px;
+    min-width: max(76px, row.preferred-width);
+    horizontal-stretch: 0;
+    border-radius: 7px;
+    background: root.filled ? Look.accent : Look.dark ? #ffffff1c : #ffffff;
+    border-width: root.filled ? 0px : 1px;
+    border-color: Look.line;
+    opacity: root.enabled ? 1 : 0.5;
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: (root.filled || !Look.dark ? #000000 : #ffffff).with-alpha(!root.enabled ? 0 : root.down ? 0.16 : root.hover ? 0.07 : 0);
+        animate background { duration: 100ms; }
+    }
+    row := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 7px;
+        alignment: center;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { size: 15px; source: root.icon; colorize: root.filled ? #ffffff : Look.icon; }
+        }
+        Text { text: root.text; color: root.ink; font-weight: root.primary ? 600 : 400; vertical-alignment: center; accessible-role: none; }
+    }
+}
+
+component IconButton inherits Press {
+    in property <image> icon;
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    background: root.hover ? Look.line : transparent;
+    Icon { size: 17px; source: root.icon; }
+}
+
+// A folder with its button.
+component FolderCard inherits Rectangle {
+    in property <string> name;
+    in property <string> path;
+    in property <string> button;
+    in property <bool> enabled: true;
+    callback clicked();
+    background: Look.card;
+    border-radius: 9px;
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 13px;
+        VerticalLayout { alignment: center; Icon { size: 24px; source: @image-url("icons/folder.svg"); } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text { text: root.name; font-weight: 600; }
+            Text { text: root.path; font-family: "Menlo"; font-size: 11px; color: Look.quiet; wrap: char-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            PushButton { text: root.button; enabled: root.enabled; clicked => { root.clicked(); } }
+        }
+    }
+}
+
 component StepRow inherits HorizontalLayout {
     in property <string> name;
     in property <StepState> state;
-    spacing: 10px;
+    in property <bool> last;
+    spacing: 12px;
+    vertical-stretch: 0;
+    height: root.last ? 22px : 32px;
     Rectangle {
-        width: 18px;
-        if root.state == StepState.running: Spinner {
-            width: 16px;
-            height: 16px;
-            indeterminate: true;
-        }
-        if root.state != StepState.running: Text {
-            text: root.state == StepState.done ? "✓" : root.state == StepState.failed ? "×" : "○";
-            color: root.state == StepState.done ? #2a9d4a : root.state == StepState.failed ? #d43c32 : Palette.foreground;
-            font-weight: 700;
+        width: 22px;
+        if !root.last: Rectangle { x: 10.5px; y: 22px; width: 1px; height: parent.height - 22px; background: Look.line; }
+        Rectangle {
+            y: 0;
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: root.state == StepState.done ? Look.done : root.state == StepState.failed ? Look.bad-face : transparent;
+            if root.state == StepState.waiting: Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: 1.5px;
+                border-color: Look.quiet.with-alpha(0.7);
+            }
+            if root.state == StepState.running: Icon { source: @image-url("icons/spinner.svg"); transform-rotation: mod(animation-tick(), 1s) / 1s * 360deg; }
+            if root.state == StepState.done: Icon { size: 16px; source: @image-url("icons/check.svg"); }
+            if root.state == StepState.failed: Icon { size: 15px; source: @image-url("icons/cross.svg"); colorize: Look.bad; }
         }
     }
-    Text {
-        text: root.name;
-        horizontal-stretch: 1;
+    Text { text: root.name; height: 22px; y: 0; horizontal-stretch: 1; vertical-alignment: center; }
+    if root.state == StepState.running || root.state == StepState.failed: Text {
+        text: root.state == StepState.failed ? "Failed" : "Running…";
+        color: root.state == StepState.failed ? Look.bad : Look.quiet;
+        height: 22px;
+        y: 0;
         vertical-alignment: center;
-    }
-    Text {
-        text: root.state == StepState.done ? "Done" : root.state == StepState.failed ? "Failed" : root.state == StepState.running ? "Running…" : "Waiting";
-        vertical-alignment: center;
-        opacity: 0.7;
     }
 }
 
@@ -137,6 +207,59 @@ component CopyRow inherits HorizontalLayout {
     }
 }
 
+// A value to save, with Copy. A secret one stays hidden until asked for.
+component ValueRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    in property <bool> secret;
+    in property <bool> link;
+    property <bool> shown;
+    callback copy();
+    callback open();
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 1px;
+        Text { text: root.name; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                TextInput {
+                    text: root.secret && !root.shown ? "••••••••••••••••" : root.value;
+                    read-only: true;
+                    enabled: !root.secret || root.shown;
+                    wrap: char-wrap;
+                    font-family: "Menlo";
+                    font-size: 11px;
+                    color: Palette.foreground;
+                    selection-background-color: Palette.selection-background;
+                    selection-foreground-color: Palette.selection-foreground;
+                }
+            }
+            if root.secret: IconButton {
+                label: root.shown ? "Hide" : "Show";
+                icon: root.shown ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
+                clicked => { root.shown = !root.shown; }
+            }
+            if root.link: IconButton { label: "Open"; icon: @image-url("icons/open.svg"); clicked => { root.open(); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        PushButton { text: "Copy"; icon: @image-url("icons/copy.svg"); clicked => { root.copy(); } }
+    }
+}
+
+component Note inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 12px;
+    VerticalLayout { width: 22px; alignment: start; Icon { size: 20px; source: @image-url("icons/lock.svg"); } }
+    Text { text: root.text; wrap: word-wrap; color: Look.quiet; }
+}
+
 export component About inherits Window {
     title: "About Freshbos Updater";
     width: 340px;
@@ -153,6 +276,7 @@ export component App inherits Window {
     preferred-height: 580px;
     min-width: 460px;
     min-height: 420px;
+    background: Look.window;
 
     in property <string> folder;
     in property <string> folder-problem;
@@ -186,6 +310,9 @@ export component App inherits Window {
     callback back-up();
     callback show-in-finder(string);
     callback copy(string);
+    callback open(string);
+    // A path or address as it is shown: ~ for the home folder, no https://.
+    pure callback short(string) -> string;
     callback show-about();
 
     MenuBar {
@@ -203,178 +330,231 @@ export component App inherits Window {
         }
     }
 
-    // Everything scrolls, so nothing is out of reach in a small window.
-    ScrollView {
-        content-width: self.visible-width;
-        content-height: max(self.visible-height, page.min-height);
-        page := VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
+    property <bool> log-shown;
+    property <int> done-count: (root.steps[0] == StepState.done ? 1 : 0) + (root.steps[1] == StepState.done ? 1 : 0)
+        + (root.steps[2] == StepState.done ? 1 : 0) + (root.steps[3] == StepState.done ? 1 : 0) + (root.steps[4] == StepState.done ? 1 : 0);
+    property <bool> failed: root.failure.title != "";
+    property <bool> planning: root.backing-up && !root.running && root.saved == "";
+    property <bool> all-done: root.done-count > 0 && root.done-count == root.steps.length;
 
-            HorizontalLayout {
-                spacing: 12px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 2px;
-                    Text { text: root.installing ? "Install Freshbos here" : "Your Freshbos folder"; font-weight: 600; }
-                    Text {
-                        text: root.folder == "" ? "Choose the folder you installed Freshbos into, or install it." : root.folder;
-                        overflow: elide;
-                        opacity: 0.75;
+    VerticalLayout {
+        // Everything but the buttons scrolls, so nothing is out of reach in a small window.
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, page.min-height);
+            page := VerticalLayout {
+                padding: 26px;
+                padding-bottom: 18px;
+                spacing: 18px;
+
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image { source: @image-url("icons/app.png"); width: 60px; height: 60px; accessible-role: none; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 3px;
+                        Text {
+                            text: root.online ? "Freshbos is online"
+                                : root.saved != "" ? "Backup saved"
+                                : root.installing ? (root.running ? "Installing Freshbos" : "Install Freshbos")
+                                : root.backing-up ? (root.running ? "Backing up Freshbos" : "Back up Freshbos")
+                                : root.finished ? "Freshbos is up to date"
+                                : root.running ? "Updating Freshbos" : "Update Freshbos";
+                            font-size: 22px;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.online ? "Open your site to finish setting up."
+                                : root.saved != "" ? "Your backup is stored on this Mac."
+                                : root.installing ? "This downloads Freshbos from " + root.short(root.repo) + " and puts it online in your Cloudflare account."
+                                : root.backing-up ? "Save every record and uploaded file on this Mac. With more than one business, it covers the first."
+                                : root.finished ? "The latest version is online."
+                                : root.folder == "" ? "Choose the folder you installed Freshbos into, or install it."
+                                : "Get the latest version and put it online.";
+                            color: Look.quiet;
+                            wrap: word-wrap;
+                        }
                     }
                 }
-                if root.folder == "": VerticalLayout {
-                    alignment: center;
-                    PushButton { text: "Install Freshbos…"; clicked => { root.choose-new-folder(); } }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    PushButton {
-                        text: root.folder == "" ? "Choose…" : "Change…";
-                        enabled: !root.running;
-                        clicked => { root.choose-folder(); }
+
+                if root.failed: Rectangle {
+                    background: Look.bad-face;
+                    border-radius: 9px;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        Text { text: root.failure.title; font-weight: 700; font-size: 14px; wrap: word-wrap; }
+                        Text { text: root.failure.message; wrap: word-wrap; }
+                        if root.failure.lines != "": Text { text: root.failure.lines; font-family: "Menlo"; font-size: 11px; wrap: word-wrap; }
+                        if root.failure.command != "": CopyRow { text: root.failure.command; copy => { root.copy(self.text); } }
                     }
                 }
-            }
-            if root.folder-problem != "": Text {
-                text: root.folder-problem;
-                color: #d43c32;
-                wrap: word-wrap;
-            }
-            if root.folder-command != "": CopyRow { text: root.folder-command; copy => { root.copy(self.text); } }
 
-            if root.installing && !root.online: Text {
-                text: "This downloads Freshbos from " + root.repo + " and puts it online in your Cloudflare account.";
-                wrap: word-wrap;
-            }
-            if !root.online: HorizontalLayout {
-                spacing: 8px;
-                alignment: LayoutAlignment.start;
-                PushButton {
-                    text: root.installing ? (root.running ? "Installing…" : "Install") : (root.running && !root.backing-up ? "Updating…" : "Update");
-                    primary: !root.backing-up;
-                    enabled: root.folder != "" && !root.running;
-                    clicked => { root.start(); }
+                if root.saved != "": FolderCard {
+                    name: "Backup location";
+                    path: root.short(root.saved);
+                    button: "Show in Finder";
+                    clicked => { root.show-in-finder(root.saved); }
                 }
-                if !root.installing: PushButton {
-                    text: root.running && root.backing-up ? "Backing up…" : "Back Up…";
-                    enabled: root.folder != "" && !root.running;
-                    clicked => { root.plan-backup(); }
+                if root.saved == "" && !root.online: FolderCard {
+                    name: root.installing ? "Install location" : "Freshbos folder";
+                    path: root.folder == "" ? "None chosen" : root.short(root.folder);
+                    button: root.folder == "" ? "Choose…" : "Change…";
+                    enabled: !root.running;
+                    clicked => { root.choose-folder(); }
                 }
-            }
+                if root.folder-problem != "": Text { text: root.folder-problem; color: Look.bad; wrap: word-wrap; }
+                if root.folder-command != "": CopyRow { text: root.folder-command; copy => { root.copy(self.text); } }
 
-            if root.backing-up && !root.running && root.saved == "": Rectangle {
-                background: Palette.alternate-background;
-                border-radius: 8px;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    Text { text: "Save a copy of your Freshbos on this Mac"; font-weight: 700; font-size: 15px; wrap: word-wrap; }
-                    Text { text: "It has every record and uploaded file. With more than one business, it covers the first."; wrap: word-wrap; }
+                if root.planning: VerticalLayout {
+                    spacing: 7px;
                     Text { text: "Your Freshbos address"; font-weight: 600; }
                     LineEdit {
                         text <=> root.site;
                         placeholder-text: "https://books.example.com";
                         accepted => { root.back-up(); }
                     }
-                    if root.site-problem != "": Text { text: root.site-problem; color: #d43c32; wrap: word-wrap; }
+                    if root.site-problem != "": Text { text: root.site-problem; color: Look.bad; wrap: word-wrap; }
+                }
+
+                if root.online: Rectangle {
+                    background: Look.notice;
+                    border-radius: 9px;
                     HorizontalLayout {
-                        alignment: end;
-                        PushButton { text: "Choose Where to Save…"; primary: true; clicked => { root.back-up(); } }
+                        padding: 13px;
+                        spacing: 13px;
+                        VerticalLayout { alignment: center; Icon { size: 24px; source: @image-url("icons/shield.svg"); colorize: Look.notice-icon; } }
+                        Text {
+                            text: "Save these in your password manager now. This app doesn't keep them, and without the encryption key the settings Freshbos saves can't be read.";
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
                     }
                 }
-            }
+                if root.online && root.address != "": ValueRow { name: "Site address"; value: root.address; link: true; copy => { root.copy(self.value); } open => { root.open(self.value); } }
+                if root.online: ValueRow { name: "Setup code"; value: root.setup-code; secret: true; copy => { root.copy(self.value); } }
+                if root.online: ValueRow { name: "Encryption key"; value: root.encryption-key; secret: true; copy => { root.copy(self.value); } }
 
-            for state[i] in root.steps: StepRow {
-                name: root.step-names[i];
-                state: state;
-            }
-
-            if root.installing && root.running && root.steps[2] == StepState.running: Text {
-                text: "If a Cloudflare page opens in your browser, approve the sign-in there within 5 minutes. To see the code it asks you to check, turn on “Show what the commands print”.";
-                wrap: word-wrap;
-            }
-
-            if root.backing-up && root.running && root.steps[1] == StepState.running: Text {
-                text: "This usually takes less than a minute, or up to 5 minutes while someone is using Freshbos.";
-                wrap: word-wrap;
-            }
-
-            if root.saved != "": Rectangle {
-                background: Palette.alternate-background;
-                border-radius: 8px;
-                VerticalLayout {
-                    padding: 14px;
+                if root.folder != "" && (!root.online || root.running || root.failed): VerticalLayout {
+                    vertical-stretch: 0;
                     spacing: 8px;
-                    Text { text: "Your backup is saved"; font-weight: 700; font-size: 15px; }
-                    Text { text: root.saved; wrap: char-wrap; opacity: 0.75; }
-                    Text { text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use Settings → Backups in Freshbos."; wrap: word-wrap; }
                     HorizontalLayout {
-                        alignment: end;
-                        PushButton { text: "Show in Finder"; clicked => { root.show-in-finder(root.saved); } }
+                        Text {
+                            text: root.all-done && !root.installing ? (root.backing-up ? "Backup complete" : "Update complete") : "Steps";
+                            font-weight: 600;
+                            font-size: 14px;
+                            horizontal-stretch: 1;
+                        }
+                        vertical-stretch: 0;
+                        if root.running || root.done-count > 0: Text { text: root.done-count + " of " + root.steps.length; color: Look.quiet; }
+                    }
+                    if root.running || root.done-count > 0: Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Look.line;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * root.done-count / max(1, root.steps.length);
+                            border-radius: 2px;
+                            background: Look.accent;
+                            animate width { duration: 200ms; }
+                        }
+                    }
+                    Rectangle { height: 2px; }
+                    VerticalLayout {
+                        vertical-stretch: 0;
+                        for state[i] in root.steps: StepRow { name: root.step-names[i]; state: state; last: i == root.steps.length - 1; }
+                    }
+                }
+
+                if root.installing && root.running && root.steps[2] == StepState.running: Text {
+                    text: "If a Cloudflare page opens in your browser, approve the sign-in there within 5 minutes. To see the code it asks you to check, press “Show log”.";
+                    wrap: word-wrap;
+                }
+                if root.backing-up && root.running && root.steps[1] == StepState.running: Text {
+                    text: "This usually takes less than a minute, or up to 5 minutes while someone is using Freshbos.";
+                    wrap: word-wrap;
+                }
+                if root.saved != "": Note {
+                    text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use Settings → Backups in Freshbos.";
+                }
+
+                if root.log-shown: TextEdit {
+                    text: root.output;
+                    read-only: true;
+                    font-family: "Menlo";
+                    font-size: 11px;
+                    vertical-stretch: 1;
+                    min-height: 140px;
+                }
+                if !root.log-shown: Rectangle { vertical-stretch: 1; }
+            }
+        }
+
+        Rectangle { height: 1px; background: Look.line; }
+        HorizontalLayout {
+            padding: 14px;
+            padding-left: 23px;
+            padding-right: 28px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Press {
+                    label: root.log-shown ? "Hide log" : "Show log";
+                    border-radius: 5px;
+                    height: 24px;
+                    background: self.hover ? Look.line : transparent;
+                    clicked => { root.log-shown = !root.log-shown; }
+                    HorizontalLayout {
+                        padding-left: 5px;
+                        padding-right: 5px;
+                        spacing: 5px;
+                        Text { text: root.log-shown ? "Hide log" : "Show log"; color: Look.quiet; vertical-alignment: center; accessible-role: none; }
+                        VerticalLayout {
+                            alignment: center;
+                            Icon { size: 12px; source: root.log-shown ? @image-url("icons/chevron-down.svg") : @image-url("icons/chevron.svg"); colorize: Look.quiet; }
+                        }
                     }
                 }
             }
-
-            if root.online: Rectangle {
-                background: Palette.alternate-background;
-                border-radius: 8px;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    Text { text: "Freshbos is online. Save these now."; font-weight: 700; font-size: 15px; wrap: word-wrap; }
-                    Text { text: "This app doesn't keep the code or the key, so put them in your password manager."; wrap: word-wrap; }
-                    if root.address != "": Text { text: "Its address. Open it to finish setting up."; font-weight: 600; }
-                    if root.address != "": CopyRow { text: root.address; copy => { root.copy(self.text); } }
-                    Text { text: "Setup code. The setup page asks for it."; font-weight: 600; }
-                    CopyRow { text: root.setup-code; copy => { root.copy(self.text); } }
-                    Text { text: "Encryption key. Without it, the settings Freshbos saves can't be read."; font-weight: 600; wrap: word-wrap; }
-                    CopyRow { text: root.encryption-key; copy => { root.copy(self.text); } }
-                    if !root.running: HorizontalLayout {
-                        alignment: end;
-                        PushButton { text: "I saved them"; primary: true; clicked => { root.keys-saved(); } }
-                    }
-                }
+            Rectangle { horizontal-stretch: 1; }
+            if root.online && !root.running: PushButton { text: "I've saved them"; primary: true; clicked => { root.keys-saved(); } }
+            if !root.online && !root.installing && root.folder == "": PushButton {
+                text: "Install Freshbos…";
+                icon: @image-url("icons/download.svg");
+                primary: true;
+                clicked => { root.choose-new-folder(); }
             }
-
-            if root.finished && !root.installing && !root.backing-up: Text {
-                text: "Freshbos is updated and online.";
-                color: #2a9d4a;
-                font-weight: 600;
+            if !root.online && root.installing: PushButton {
+                text: root.running ? "Installing…" : "Install Freshbos";
+                icon: @image-url("icons/download.svg");
+                primary: true;
+                enabled: !root.running;
+                clicked => { root.start(); }
             }
-
-            if root.failure.title != "": Rectangle {
-                background: Palette.alternate-background;
-                border-radius: 8px;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    Text { text: root.failure.title; font-weight: 700; font-size: 15px; wrap: word-wrap; }
-                    Text { text: root.failure.message; wrap: word-wrap; }
-                    if root.failure.lines != "": Text {
-                        text: root.failure.lines;
-                        font-family: "Menlo";
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                    if root.failure.command != "": CopyRow {
-                        text: root.failure.command;
-                        copy => { root.copy(self.text); }
-                    }
-                }
+            if !root.installing && root.folder != "" && !root.backing-up: PushButton {
+                text: "Back Up…";
+                enabled: !root.running;
+                clicked => { root.plan-backup(); }
             }
-
-            show-output := Switch { text: "Show what the commands print"; }
-            if show-output.checked: TextEdit {
-                text: root.output;
-                read-only: true;
-                font-family: "Menlo";
-                font-size: 11px;
-                vertical-stretch: 1;
-                min-height: 140px;
+            if !root.installing && root.folder != "": PushButton {
+                text: root.running && !root.backing-up ? "Updating…" : "Update";
+                icon: @image-url("icons/refresh.svg");
+                primary: !root.backing-up;
+                enabled: !root.running;
+                clicked => { root.start(); }
             }
-            if !show-output.checked: Rectangle { vertical-stretch: 1; }
+            if root.backing-up: PushButton {
+                text: root.running ? "Backing up…" : root.planning ? "Choose Where to Save…" : "Back Up…";
+                primary: true;
+                enabled: !root.running;
+                clicked => { if root.planning { root.back-up(); } else { root.plan-backup(); } }
+            }
         }
     }
 }
