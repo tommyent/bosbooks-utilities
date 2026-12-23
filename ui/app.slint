@@ -11,6 +11,9 @@ export struct FailureText {
 
 global Look {
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <bool> windows: Platform.os == OperatingSystemType.windows;
+    out property <string> mono: self.windows ? "Consolas" : "Menlo";
+    out property <string> device: self.windows ? "this PC" : "this Mac";
     out property <color> window: self.dark ? #1e1e20 : #ffffff;
     out property <color> card: self.dark ? #2b2b2e : #eff1f3;
     out property <color> line: self.dark ? #ffffff24 : #0000001f;
@@ -129,7 +132,7 @@ component FolderCard inherits Rectangle {
             alignment: center;
             spacing: 3px;
             Text { text: root.name; font-weight: 600; }
-            Text { text: root.path; font-family: "Menlo"; font-size: 11px; color: Look.quiet; wrap: char-wrap; }
+            Text { text: root.path; font-family: Look.mono; font-size: 11px; color: Look.quiet; wrap: char-wrap; }
         }
         VerticalLayout {
             alignment: center;
@@ -215,7 +218,7 @@ component CopyRow inherits HorizontalLayout {
                 text: root.text;
                 read-only: true;
                 wrap: char-wrap;
-                font-family: "Menlo";
+                font-family: Look.mono;
                 font-size: 11px;
                 color: Palette.foreground;
                 selection-background-color: Palette.selection-background;
@@ -253,7 +256,7 @@ component ValueRow inherits HorizontalLayout {
                     read-only: true;
                     enabled: !root.secret || root.shown;
                     wrap: char-wrap;
-                    font-family: "Menlo";
+                    font-family: Look.mono;
                     font-size: 11px;
                     color: Palette.foreground;
                     selection-background-color: Palette.selection-background;
@@ -284,6 +287,7 @@ component Note inherits HorizontalLayout {
 
 export component About inherits Window {
     title: "About Freshbos Utilities";
+    icon: @image-url("icons/app.png");
     width: 340px;
     VerticalBox {
         Text { text: "Freshbos Utilities"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
@@ -294,6 +298,7 @@ export component About inherits Window {
 
 export component App inherits Window {
     title: "Freshbos Utilities";
+    icon: @image-url("icons/app.png");
     preferred-width: 580px;
     preferred-height: 580px;
     min-width: 460px;
@@ -330,7 +335,7 @@ export component App inherits Window {
     callback keys-saved();
     callback plan-backup();
     callback back-up();
-    callback show-in-finder(string);
+    callback show-folder(string);
     callback copy(string);
     callback open(string);
     // A path or address as it is shown: ~ for the home folder, no https://.
@@ -392,9 +397,9 @@ export component App inherits Window {
                         }
                         Text {
                             text: root.online ? "Open your site to finish setting up."
-                                : root.saved != "" ? "Your backup is stored on this Mac."
+                                : root.saved != "" ? "Your backup is stored on " + Look.device + "."
                                 : root.installing ? "This downloads Freshbos from " + root.short(root.repo) + " and puts it online in your Cloudflare account."
-                                : root.backing-up ? "Save every record and uploaded file on this Mac. With more than one business, it covers the first."
+                                : root.backing-up ? "Save every record and uploaded file on " + Look.device + ". With more than one business, it covers the first."
                                 : root.finished ? "The latest version is online."
                                 : root.folder == "" ? "Install Freshbos here, then come back to update it or back it up."
                                 : "Get the latest version and put it online.";
@@ -412,7 +417,7 @@ export component App inherits Window {
                         spacing: 8px;
                         Text { text: root.failure.title; font-weight: 700; font-size: 14px; wrap: word-wrap; }
                         Text { text: root.failure.message; wrap: word-wrap; }
-                        if root.failure.lines != "": Text { text: root.failure.lines; font-family: "Menlo"; font-size: 11px; wrap: word-wrap; }
+                        if root.failure.lines != "": Text { text: root.failure.lines; font-family: Look.mono; font-size: 11px; wrap: word-wrap; }
                         if root.failure.command != "": CopyRow { text: root.failure.command; copy => { root.copy(self.text); } }
                     }
                 }
@@ -420,8 +425,8 @@ export component App inherits Window {
                 if root.saved != "": FolderCard {
                     name: "Backup location";
                     path: root.short(root.saved);
-                    button: "Show in Finder";
-                    clicked => { root.show-in-finder(root.saved); }
+                    button: Look.windows ? "Show in Explorer" : "Show in Finder";
+                    clicked => { root.show-folder(root.saved); }
                 }
                 if root.folder == "": StartCard {
                     name: "Install Freshbos";
@@ -521,7 +526,7 @@ export component App inherits Window {
                 if root.log-shown: TextEdit {
                     text: root.output;
                     read-only: true;
-                    font-family: "Menlo";
+                    font-family: Look.mono;
                     font-size: 11px;
                     vertical-stretch: 1;
                     min-height: 140px;

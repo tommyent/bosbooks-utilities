@@ -1,7 +1,7 @@
 //! The one Freshbos folder the app updates: checking it, and remembering it.
-use crate::failure::in_folder;
+use crate::os::in_folder;
 use std::path::{Path, PathBuf};
-use std::{env, fs, io};
+use std::{fs, io};
 
 /// A copy downloaded as a ZIP. The app shows a command under this one that gets a copy with history.
 pub const NO_HISTORY: &str = "That copy of Freshbos has no Git history, so it can't be updated. That happens when it's downloaded as a ZIP. If this Freshbos isn't online yet, use File → Install Freshbos… instead. If it is, paste this into Terminal to get a new copy, then choose the new folder. It's in your home folder, with the name at the end of that line.";
@@ -49,6 +49,10 @@ pub fn check(folder: &Path) -> Result<(), String> {
 /// Whether a new Freshbos can go into this folder: it's empty, or an earlier install got as far
 /// as downloading into it. Err holds the sentence to show the person.
 pub fn check_install(folder: &Path, downloaded: bool) -> Result<(), String> {
+    // @tanstack/router-plugin puts the path between single quotes in the code it writes, so the build fails.
+    if folder.to_string_lossy().contains('\'') {
+        return Err("Freshbos can't be built in a folder with an apostrophe (') in its path. Choose a folder without one, and check the folders it's in too.".into());
+    }
     if downloaded {
         return check(folder);
     }
@@ -58,11 +62,6 @@ pub fn check_install(folder: &Path, downloaded: bool) -> Result<(), String> {
         return Ok(());
     }
     Err("That folder isn't empty. Make a new, empty folder for Freshbos and choose that.".into())
-}
-
-pub fn data_dir() -> PathBuf {
-    let home = env::var_os("HOME").unwrap_or_default();
-    PathBuf::from(home).join("Library/Application Support/com.tommyent.freshbos-utilities")
 }
 
 pub fn remember(folder: &Path, data: &Path) -> io::Result<()> {
@@ -89,6 +88,7 @@ pub fn remembered_site(folder: &Path, data: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
 
     fn stand_in(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("test-projects").join(name)
@@ -144,6 +144,7 @@ mod tests {
         assert_eq!(check_install(&copy_of("install-works", true), true), Ok(()));
         assert!(check_install(&stand_in("not-freshbos"), true).is_err());
         assert!(check_install(&stand_in(""), false).unwrap_err().contains("isn't empty"));
+        assert!(check_install(&empty.join("Pat's/freshbos"), false).unwrap_err().contains("apostrophe"));
     }
 
     #[test]

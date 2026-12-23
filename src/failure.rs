@@ -1,5 +1,6 @@
 //! Turns what a command printed into a plain message and its fix.
-use crate::run::{Step, launcher};
+use crate::os::{in_folder, words};
+use crate::run::Step;
 use std::path::Path;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -13,13 +14,7 @@ pub struct Failure {
 }
 
 pub fn failure(title: &str, message: &str, command: String) -> Failure {
-    Failure { title: title.into(), message: message.into(), command, lines: String::new() }
-}
-
-/// `command` as it can be pasted into a new Terminal window, on a Mac without Git, Node or pnpm.
-pub fn in_folder(folder: &Path, command: &str) -> String {
-    let quoted = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', r"'\''"));
-    format!("cd {} && {} {command}", quoted(folder), quoted(&launcher()))
+    Failure { title: words(title), message: words(message), command, lines: String::new() }
 }
 
 pub fn last_lines(output: &str) -> String {
@@ -188,6 +183,11 @@ mod tests {
     #[test]
     fn commands_survive_spaces_and_quotes_in_the_folder() {
         let command = in_folder(Path::new("/a b/it's"), "git stash");
+        if cfg!(windows) {
+            assert!(command.starts_with("cd -LiteralPath '/a b/it''s' -ErrorAction Stop; & '"), "{command}");
+            assert!(command.ends_with("run.cmd' git stash"), "{command}");
+            return;
+        }
         assert!(command.starts_with(r"cd '/a b/it'\''s' && '/") && command.ends_with("/run' git stash"), "{command}");
     }
 }

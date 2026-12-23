@@ -1,16 +1,13 @@
 //! Finds the person's tools and runs the project's own commands.
-use crate::failure::{Failure, conflict, diagnose, failure, in_folder, last_lines};
-use std::fs::{self, File};
+use crate::failure::{Failure, conflict, diagnose, failure, last_lines};
+use crate::os::{self, Env, in_folder, shell_env, tool};
 use std::env;
-use std::ffi::OsStr;
-use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
+use std::fs::{self, File};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::mpsc;
-use std::time::Duration;
+use std::process::Output;
 use std::thread;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Step {
@@ -72,69 +69,6 @@ pub enum Event {
     Saved(PathBuf),
 }
 
-pub type Env = Vec<(String, String)>;
-
-/// A command in its own session: no terminal, so nothing can stop to ask a question the person
-/// can't see. cf then prints an error instead of prompting.
-pub fn detached(program: impl AsRef<OsStr>) -> Command {
-    let mut command = Command::new(program);
-    command.stdin(Stdio::null());
-    // SAFETY: setsid is async-signal-safe and touches no memory.
-    unsafe {
-        command.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        })
-    };
-    command
-}
-
-/// The environment of the person's login shell. An app opened from Finder doesn't get it, and it
-/// can hold what cf needs, such as CLOUDFLARE_ACCOUNT_ID or a proxy.
-fn shell_env(shell: &str) -> Env {
-    const MARK: &str = "FRESHBOS-UTILITIES-ENV\n";
-    let child = detached(shell)
-        .args(["-ilc", "echo FRESHBOS-UTILITIES-ENV; /usr/bin/env -0"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
-    let Ok(mut child) = child else { return Env::new() };
-    let mut stdout = child.stdout.take().expect("stdout is piped");
-    let (send, receive) = mpsc::channel();
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = stdout.read_to_end(&mut bytes);
-        let _ = send.send(bytes);
-    });
-    // A startup file that never finishes must not hang the app.
-    let bytes = receive.recv_timeout(Duration::from_secs(20)).unwrap_or_default();
-    let _ = child.kill();
-    let _ = child.wait();
-    let text = String::from_utf8_lossy(&bytes);
-    let Some((_, vars)) = text.split_once(MARK) else { return Env::new() };
-    vars.split('\0')
-        .filter_map(|pair| pair.split_once('='))
-        .filter(|(name, _)| !matches!(*name, "PWD" | "OLDPWD" | "SHLVL" | "_"))
-        .map(|(name, value)| (name.into(), value.into()))
-        .collect()
-}
-
-/// The script that runs a command with the app's own Git, Node and pnpm (scripts/run-tool.sh).
-pub fn launcher() -> PathBuf {
-    if cfg!(debug_assertions) {
-        return Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app/run");
-    }
-    let exe = env::current_exe().unwrap_or_default();
-    exe.ancestors().nth(2).unwrap_or(Path::new("/")).join("Resources/tools/run")
-}
-
-/// `program` in the project folder with the person's environment and the app's own tools.
-fn tool(program: &str, folder: &Path, vars: &Env) -> Command {
-    let mut command = detached(launcher());
-    command.arg(program).current_dir(folder).envs(vars.iter().cloned()).env("NO_COLOR", "1");
-    command
-}
-
 /// Output as text, without terminal color codes.
 pub fn plain(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
@@ -181,7 +115,7 @@ impl<'a> Run<'a> {
     /// Runs one command to its end: its exit code when it failed, and what it printed.
     pub fn command(&self, program: &str, args: &[&str]) -> Result<(Option<i32>, bool, String), Failure> {
         let start = fs::metadata(self.log).map_err(broke)?.len() as usize;
-        let file = File::options().append(true).open(self.log).map_err(broke)?;
+        let file = os::log(self.log).map_err(broke)?;
         let mut child = tool(program, self.folder, &self.vars)
             .args(args)
             .stdout(file.try_clone().map_err(broke)?)
@@ -246,6 +180,16 @@ impl<'a> Run<'a> {
 /// Runs the project's three update commands in order and stops at the first that fails.
 pub fn update(shell: &str, folder: &Path, log: &Path, on: impl Fn(Event)) -> Result<(), Failure> {
     let run = Run::new(shell, folder, log, &on)?;
+    // Each build writes src/routeTree.gen.ts again with other line endings than Git on Windows gave it. Git
+    // then calls the file changed, and the update script refuses to run. When no file really differs, this
+    // only makes Git look again.
+    if cfg!(windows)
+        && let Ok(out) = run.quiet("git", &["diff", "--name-only"])
+        && out.status.success()
+        && out.stdout.is_empty()
+    {
+        let _ = run.quiet("git", &["add", "--update"]);
+    }
     run.step(Step::Update, "pnpm", &["run", "update:freshbos"])?;
     run.step(Step::Install, "pnpm", &["install"])?;
     let output = run.step(Step::Deploy, "pnpm", &["run", "deploy"])?;
@@ -255,11 +199,12 @@ pub fn update(shell: &str, folder: &Path, log: &Path, on: impl Fn(Event)) -> Res
     Ok(())
 }
 
-/// Random text from openssl: `args` say how long and in which form.
-pub fn random(args: &[&str]) -> io::Result<String> {
-    let out = Command::new("/usr/bin/openssl").arg("rand").args(args).output()?;
-    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if out.status.success() && !text.is_empty() { Ok(text) } else { Err(io::Error::other("openssl made no random key")) }
+/// Random bytes from the app's own Node, written as `form`: "hex" or "base64".
+pub fn random(bytes: usize, form: &str) -> io::Result<String> {
+    let script = format!("process.stdout.write(crypto.randomBytes({bytes}).toString('{form}'))");
+    let out = tool("node", &env::temp_dir(), &Env::new()).args(["-e", &script]).output()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() && !text.is_empty() { Ok(text) } else { Err(io::Error::other("Node made no random key")) }
 }
 
 /// The two secrets a new Freshbos gets with its first deploy.
@@ -271,7 +216,7 @@ pub struct Keys {
 
 impl Keys {
     pub fn new() -> io::Result<Keys> {
-        Ok(Keys { encryption: random(&["-base64", "32"])?, setup: random(&["-hex", "16"])? })
+        Ok(Keys { encryption: random(32, "base64")?, setup: random(16, "hex")? })
     }
 }
 
@@ -282,7 +227,12 @@ impl SecretsFile {
     pub fn write(path: PathBuf, json: &serde_json::Value) -> io::Result<SecretsFile> {
         // Left behind only if the app was killed while cf read it.
         let _ = fs::remove_file(&path);
-        let mut file = File::options().write(true).create_new(true).mode(0o600).open(&path)?;
+        let mut options = File::options();
+        options.write(true).create_new(true);
+        // On Windows, the app's own data folder is readable only by this person already.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&path)?;
         let secrets = SecretsFile(path);
         file.write_all(json.to_string().as_bytes())?;
         Ok(secrets)
@@ -381,7 +331,7 @@ pub fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -424,34 +374,64 @@ mod tests {
         assert!(output.contains("Updated to Freshbos") && output.contains("Deployed freshbos"), "{output}");
     }
     /// A login shell like that of a Mac with no Git, Node or pnpm of its own, and no Git settings.
+    #[cfg(unix)]
     fn bare_shell(name: &str) -> PathBuf {
         let home = temp(name);
         fs::create_dir_all(&home).unwrap();
         let shell = home.join("shell");
         fs::write(&shell, format!("#!/bin/sh\nHOME='{}' PATH=/usr/bin:/bin exec /bin/sh -c \"$2\"\n", home.display())).unwrap();
-        fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&shell, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         shell
     }
+    /// The settings of a person who has none of their own, and their home folder.
+    fn bare(name: &str) -> (Env, PathBuf) {
+        #[cfg(unix)]
+        let vars = shell_env(bare_shell(name).to_str().unwrap());
+        #[cfg(windows)]
+        let vars = vec![("HOME".to_string(), temp(name).display().to_string())];
+        fs::create_dir_all(temp(name)).unwrap();
+        (vars, temp(name))
+    }
+    /// Runs a command the way a person pastes it, on a computer without Git, Node or pnpm.
+    fn paste(line: &str, home: &Path) -> Output {
+        let mut command = if cfg!(windows) { Command::new("powershell.exe") } else { Command::new("/bin/sh") };
+        if cfg!(windows) {
+            command.args(["-NoProfile", "-Command", line]).env("PATH", r"C:\Windows\System32");
+        } else {
+            command.args(["-c", line]).env_clear().env("PATH", "/usr/bin:/bin");
+        }
+        command.env("HOME", home).output().unwrap()
+    }
     fn printed(program: &str, args: &[&str], vars: &Env) -> String {
-        let out = tool(program, Path::new("/"), vars).args(args).output().unwrap();
+        let out = tool(program, &env::temp_dir(), vars).args(args).output().unwrap();
         String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
     }
     #[test]
     fn brings_its_own_git_node_and_pnpm() {
-        let vars = shell_env(bare_shell("bare").to_str().unwrap());
-        for name in ["git", "node", "pnpm"] {
+        let (vars, _) = bare("bare");
+        for name in ["git", "node", "pnpm", "bash"] {
+            if cfg!(unix) && name == "bash" {
+                continue; // macOS has one.
+            }
+            if cfg!(windows) {
+                let found = printed("where.exe", &[name], &vars).replace('/', r"\");
+                assert!(found.lines().next().unwrap().contains(r"tools\windows\"), "{name} is {found:?}");
+                continue;
+            }
             let found = printed("sh", &["-c", &format!("command -v {name}")], &vars);
             assert!(found.contains("/tools/app/"), "{name} is {found:?}");
         }
-        let (done, _, result) = run(&stand_in("works"), bare_shell("bare-works").to_str().unwrap());
-        assert_eq!((done, result), (Step::UPDATE.to_vec(), Ok(())));
+        #[cfg(unix)]
+        {
+            let (done, _, result) = run(&stand_in("works"), bare_shell("bare-works").to_str().unwrap());
+            assert_eq!((done, result), (Step::UPDATE.to_vec(), Ok(())));
+        }
     }
     #[test]
     fn git_has_a_name_to_commit_with_unless_the_person_set_one() {
-        let shell = bare_shell("name");
-        let vars = shell_env(shell.to_str().unwrap());
+        let (vars, home) = bare("name");
         assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "freshbos-utilities@localhost");
-        fs::write(shell.with_file_name(".gitconfig"), "[user]\n\temail = me@example.com\n").unwrap();
+        fs::write(home.join(".gitconfig"), "[user]\n\temail = me@example.com\n").unwrap();
         assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "me@example.com");
     }
     #[test]
@@ -459,8 +439,11 @@ mod tests {
         let folder = temp("pasted/it's here");
         fs::create_dir_all(&folder).unwrap();
         let command = in_folder(&folder, "pnpm --version");
-        let out = Command::new("/bin/sh").args(["-c", &command]).env_clear().env("PATH", "/usr/bin:/bin").output().unwrap();
+        let out = paste(&command, &temp("pasted"));
         assert!(out.status.success(), "{command}: {out:?}");
+        // In a folder that is gone, the command must not run somewhere else.
+        let out = paste(&in_folder(&temp("pasted/gone"), "pnpm --version"), &temp("pasted"));
+        assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
     }
     #[test]
     fn uncommitted_changes() {
@@ -469,24 +452,23 @@ mod tests {
     /// Follows the message on a Mac without Git: set the changes aside, then bring them back.
     #[test]
     fn changes_set_aside_can_be_brought_back() {
-        let shell = bare_shell("stash-home");
+        let (vars, home) = bare("stash-home");
         let folder = temp("stash");
         fs::create_dir_all(&folder).unwrap();
-        let vars = shell_env(shell.to_str().unwrap());
         fs::write(folder.join("a.txt"), "1").unwrap();
         for args in [&["init", "-q"][..], &["add", "."], &["commit", "-qm", "1"]] {
             assert!(tool("git", &folder, &vars).args(args).output().unwrap().status.success());
         }
         fs::write(folder.join("a.txt"), "mine").unwrap();
         let f = diagnose(Step::Update, Some(1), "Commit or stash your changes first.", &folder);
-        let paste = |line: &str| {
-            let out = Command::new("/bin/sh").args(["-c", line]).env_clear().env("PATH", "/usr/bin:/bin").env("HOME", shell.parent().unwrap()).output().unwrap();
+        let pasted = |line: &str| {
+            let out = paste(line, &home);
             assert!(out.status.success(), "{line}: {out:?}");
         };
-        paste(&f.command);
+        pasted(&f.command);
         assert_eq!(fs::read_to_string(folder.join("a.txt")).unwrap(), "1");
         assert!(f.message.contains("paste the same line again with “ pop” added at the end"), "{}", f.message);
-        paste(&format!("{} pop", f.command));
+        pasted(&format!("{} pop", f.command));
         assert_eq!(fs::read_to_string(folder.join("a.txt")).unwrap(), "mine");
     }
     #[test]
@@ -537,12 +519,38 @@ mod tests {
             && echo 1 > a.txt && git add a.txt && git commit -qm 1 \
             && git checkout -qb theirs && echo 2 > a.txt && git commit -qam 2 \
             && git checkout -q main && echo 3 > a.txt && git commit -qam 3; git merge -q theirs; test -n \"$(git diff --name-only --diff-filter=U)\"";
-        assert!(Command::new("sh").args(["-c", script]).current_dir(&folder).status().unwrap().success());
+        assert!(tool("sh", &folder, &Env::new()).args(["-c", script]).status().unwrap().success());
         let failure = run(&folder, "/bin/zsh").2.unwrap_err();
         assert_eq!((failure.title.as_str(), failure.lines.as_str()), ("The update clashes with your own changes", "a.txt"));
         assert!(failure.command.ends_with("git reset --hard"));
         // The reset reaches further than the files listed.
         assert!(failure.message.contains("in every file"), "{}", failure.message);
+    }
+
+    /// What a build does to src/routeTree.gen.ts on Windows must not stop the next update.
+    #[cfg(windows)]
+    #[test]
+    fn other_line_endings_are_not_a_change() {
+        let folder = temp("endings");
+        fs::create_dir_all(&folder).unwrap();
+        for file in ["package.json", "update.sh", "deploy.sh"] {
+            fs::copy(stand_in("works").join(file), folder.join(file)).unwrap();
+        }
+        fs::write(folder.join("a.txt"), "1\r\n2\r\n").unwrap();
+        let vars = Env::new();
+        let script = "git init -q . && git add . && git commit -qm 1";
+        assert!(tool("sh", &folder, &vars).args(["-c", script]).status().unwrap().success());
+        let status = || {
+            let out = tool("git", &folder, &vars).args(["status", "--porcelain", "--untracked-files=no"]).output().unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        fs::write(folder.join("a.txt"), "1\n2\n").unwrap();
+        assert_eq!(status(), " M a.txt\n");
+        assert_eq!(run(&folder, "").2, Ok(()));
+        assert_eq!(status(), "");
+        fs::write(folder.join("a.txt"), "1\n3\n").unwrap();
+        assert_eq!(run(&folder, "").2, Ok(()));
+        assert_eq!(status(), " M a.txt\n");
     }
 
     /// Installs from a bare repo made from a stand-in, into a folder two levels down. Returns the
@@ -553,7 +561,7 @@ mod tests {
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join(".DS_Store"), "").unwrap();
         let script = stand_in("stand-in-github.sh");
-        let made = Command::new(script).args([name.as_ref(), base.join("github").as_os_str()]).output().unwrap();
+        let made = tool("sh", &base, &Env::new()).args([script.as_os_str(), name.as_ref(), base.join("github").as_os_str()]).output().unwrap();
         assert!(made.status.success(), "{made:?}");
         let repo = String::from_utf8(made.stdout).unwrap();
         let seen = Mutex::new((Vec::new(), None));
@@ -578,7 +586,7 @@ mod tests {
         assert_eq!(address.as_deref(), Some("https://freshbos.stand-in.workers.dev"));
         assert_eq!(crate::project::check(&folder), Ok(()));
         // The next Update refuses if a tracked file changed.
-        let status = Command::new("git").args(["status", "--porcelain", "--untracked-files=no"]).current_dir(&folder).output().unwrap();
+        let status = tool("git", &folder, &Env::new()).args(["status", "--porcelain", "--untracked-files=no"]).output().unwrap();
         assert_eq!(String::from_utf8(status.stdout).unwrap(), "");
         assert!(fs::read_to_string(folder.join("calls.txt")).unwrap().contains("APP_URL --type secret_text --text https://freshbos.stand-in.workers.dev"));
     }
@@ -633,6 +641,8 @@ mod tests {
         assert_ne!(keys.setup, Keys::new().unwrap().setup);
         fs::create_dir_all(temp("private")).unwrap();
         let file = SecretsFile::write(temp("private/secrets.json"), &serde_json::json!({})).unwrap();
-        assert_eq!(fs::metadata(&file.0).unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&file.0).unwrap().permissions()) & 0o777, 0o600);
+        assert!(file.0.exists());
     }
 }

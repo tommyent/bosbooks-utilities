@@ -1300,6 +1300,7 @@ dependencies = [
 name = "freshbos-utilities"
 version = "0.2.0"
 dependencies = [
+ "arboard",
  "libc",
  "rfd",
  "serde_json",

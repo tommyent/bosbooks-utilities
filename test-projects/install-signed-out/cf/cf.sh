@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env sh
 # Stand-in for Cloudflare's cf. It contacts nothing, and notes each call in calls.txt.
 echo "cf $*" >> calls.txt
 case "$*" in

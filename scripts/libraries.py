@@ -1,9 +1,10 @@
 """libraries.py: prints the Rust libraries built into the app with their licence texts, for LIBRARIES.txt in the app."""
 import json
 import subprocess
+import sys
 from pathlib import Path
 
-TARGET = "aarch64-apple-darwin"
+TARGET = sys.argv[1] if len(sys.argv) > 1 else "aarch64-apple-darwin"
 NAMES = ("LICENSE", "LICENCE", "COPYING", "UNLICENSE", "NOTICE")
 
 

@@ -1,6 +1,7 @@
 //! Saves a copy of a Freshbos that is online, with the project's own backup command.
-use crate::failure::{Failure, cloudflare_sign_in, failure, in_folder, last_lines};
-use crate::run::{Env, Event, Run, SecretsFile, Step, broke, detached, plain, random};
+use crate::failure::{Failure, cloudflare_sign_in, failure, last_lines};
+use crate::os::{CURL, Env, detached, in_folder};
+use crate::run::{Event, Run, SecretsFile, Step, broke, plain, random};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -26,8 +27,9 @@ pub fn site(typed: &str) -> Option<String> {
 
 /// The status and body of a page. The code goes in through stdin, so no process list shows it.
 fn get(vars: &Env, url: &str, code: Option<&str>) -> io::Result<(String, String)> {
-    let mut child = detached("/usr/bin/curl")
-        .args(["-q", "-sS", "--max-time", "30", "-w", "\n%{http_code}", "-K", "-", url])
+    let mut child = detached(CURL[0])
+        .args(&CURL[1..])
+        .args(["-sS", "--max-time", "30", "-w", "\n%{http_code}", "-K", "-", url])
         .envs(vars.iter().cloned())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -143,7 +145,7 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
         ));
     }
     fs::write(&note, folder.as_os_str().as_encoded_bytes()).map_err(broke)?;
-    let code = random(&["-hex", "32"]).map_err(broke)?;
+    let code = random(32, "hex").map_err(broke)?;
     let result = add_code(&run, site, &code).and_then(|()| {
         on(Event::Done(Step::Allow));
         run.vars.push((CODE.into(), code));
@@ -178,7 +180,7 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
-    use std::process::Command;
+    use crate::os::tool;
     use std::sync::Mutex;
 
     /// A copy of the backup stand-in, and a site that knows the code the stand-in cf saved.
@@ -187,7 +189,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("freshbos-utilities-tests/{}/{name}/It's (mine)", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-projects/backup-works/.");
-        assert!(Command::new("/bin/cp").arg("-R").args([&from, &folder]).status().unwrap().success());
+        assert!(tool("cp", &folder, &Env::new()).arg("-R").args([&from, &folder]).status().unwrap().success());
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let site = format!("http://{}", server.local_addr().unwrap());
         let secret = folder.join("secret.json");
@@ -273,8 +275,9 @@ mod tests {
         assert_eq!(f.title, "This Freshbos already has a backup code");
         assert_eq!(fs::read_to_string(folder.join("secret.json")).unwrap(), "theirs");
         let manual = f.command.replace("BACKUP_TOKEN=CODE", "BACKUP_TOKEN=theirs");
-        let result = Command::new("/bin/sh")
-            .args(["-c", &manual])
+        let (shell, flag) = if cfg!(windows) { ("powershell.exe", "-Command") } else { ("/bin/sh", "-c") };
+        let result = std::process::Command::new(shell)
+            .args([flag, &manual])
             .env("FRESHBOS_BUSINESS", "biz_1234567890")
             .env("FRESHBOS_BACKUP_DIR", "elsewhere")
             .output()

@@ -2,13 +2,15 @@
 
 # Freshbos Utilities
 
-A Mac app that installs [Freshbos](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal.
+An app for Mac and Windows that installs [Freshbos](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal.
 
 <p align="center"><img src="docs/images/start.png" width="460" alt="The first screen: Install Freshbos with an Install button, and Already have Freshbos? with a Choose button"></p>
 
 **[Download for Mac](https://github.com/tommyent/freshbos-utilities/releases/latest)**: macOS 13.5 or later, Apple silicon.
 
-There is nothing else to set up. The app brings the tools Freshbos needs (Git, Node.js and pnpm) and leaves any copies already on your Mac alone.
+**[Download for Windows](https://github.com/tommyent/freshbos-utilities/releases/tag/windows-v0.2.0)** (beta): 64-bit Windows 10 version 22H2 or Windows 11, including Windows 11 on ARM.
+
+There is nothing else to set up. The app brings the tools Freshbos needs (Git, Node.js and pnpm) and leaves any copies already on your computer alone.
 
 ## Install Freshbos
 
@@ -49,15 +51,17 @@ Keep the backup private: it holds your clients' details, passwords in scrambled 
 
 ## If something stops
 
-The app says what went wrong and what to do. When the fix is a command, there is a **Copy** button for it, and the command works in Terminal without installing anything. To see everything the tools printed, press **Show log**.
+The app says what went wrong and what to do. When the fix is a command, there is a **Copy** button for it, and the command works in Terminal, or PowerShell on Windows, without installing anything. To see everything the tools printed, press **Show log**.
 
 ## What it connects to
 
 Freshbos Utilities downloads Freshbos from its GitHub repository and packages from the npm registry, and signs in to Cloudflare with Cloudflare's own command-line tool. For a backup it also connects to your Freshbos: it adds a code that can only read, uses it, and removes it again. It has no server or analytics of its own.
 
-It keeps the folder you chose, your Freshbos address and the output of the last run in `~/Library/Application Support/com.tommyent.freshbos-utilities`.
+It keeps the folder you chose, your Freshbos address and the output of the last run in `~/Library/Application Support/com.tommyent.freshbos-utilities` on a Mac and `%LOCALAPPDATA%\Freshbos Utilities` on Windows. On Windows, Cloudflare's tool keeps your sign-in in a file in your user folder that isn't encrypted, so use the app on an account that only you use.
 
 ## Install the app
+
+### Mac
 
 1. Download the disk image (`.dmg`) from [Releases](https://github.com/tommyent/freshbos-utilities/releases/latest).
 2. Open it and drag Freshbos Utilities to Applications.
@@ -65,14 +69,29 @@ It keeps the folder you chose, your Freshbos address and the output of the last 
 
 To update the app itself, download the latest disk image and replace the copy in Applications.
 
+### Windows
+
+1. Download `Freshbos-Utilities-Windows-0.2.0-Setup.exe` from [the Windows release](https://github.com/tommyent/freshbos-utilities/releases/tag/windows-v0.2.0).
+2. Open it. The beta isn't signed, so if Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway**.
+3. Open Freshbos Utilities from the Start menu.
+
+Setup installs for your account only. If your PC doesn't have the Microsoft Visual C++ runtime that Freshbos's tools need, Setup first downloads it from Microsoft and opens its installer, which asks for an administrator. To update the app, run the newer Setup. To remove it, use **Settings → Apps → Installed apps**.
+
 ## Build from source
 
-You need [Rust](https://rustup.rs) and Xcode.
+On a Mac, you need [Rust](https://rustup.rs) and Xcode.
 
 ```sh
 git clone https://github.com/tommyent/freshbos-utilities.git && cd freshbos-utilities
 scripts/bundle.sh      # downloads the tools, then builds dist/Freshbos Utilities.app
 cargo test
+```
+
+For Windows, you need Rust with its MSVC toolchain, Visual Studio Build Tools with the C++ tools and a Windows SDK, [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later, Python 3 and Git Bash:
+
+```powershell
+sh windows/fetch-tools.sh    # in Git Bash: downloads the tools
+powershell -ExecutionPolicy Bypass -File windows\build.ps1    # tests, then builds the Setup program in dist
 ```
 
 [test-projects](test-projects/README.md) has stand-ins for trying the app without touching a Cloudflare account.
@@ -81,4 +100,4 @@ cargo test
 
 [MIT](LICENSE). This is an independent app and not part of the Freshbos project.
 
-The app includes Git (GPL 2.0), Node.js and pnpm, listed in [NOTICES.txt](scripts/NOTICES.txt) with their licenses and sources. Each release has Git's source code beside the download. The window is made with [Slint](https://slint.dev).
+The app includes Git (GPL 2.0), Node.js and pnpm, listed with their licenses and sources in the notices for [Mac](scripts/NOTICES.txt) and [Windows](windows/NOTICES.txt). Each release has Git's source code beside the download. The window is made with [Slint](https://slint.dev).

@@ -1,13 +1,15 @@
+// Without this, Windows opens a console window beside the app.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod backup;
 mod failure;
+mod os;
 mod project;
 mod run;
 
 use run::{Event, Keys, Step};
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::thread;
 
@@ -25,7 +27,7 @@ fn steps(app: &App) -> &'static [Step] {
 
 /// Clears the last run and shows the current mode's steps as waiting.
 fn reset(app: &App) {
-    let names: Vec<SharedString> = steps(app).iter().map(|s| s.name().into()).collect();
+    let names: Vec<SharedString> = steps(app).iter().map(|s| os::words(s.name()).into()).collect();
     app.set_steps(Rc::new(VecModel::from(vec![StepState::Waiting; names.len()])).into());
     app.set_step_names(ModelRc::new(VecModel::from(names)));
     app.set_folder_problem("".into());
@@ -40,23 +42,22 @@ fn reset(app: &App) {
 
 /// Says why a folder can't be used, with a command that helps if there is one.
 fn refuse(app: &App, why: &str) {
-    app.set_folder_problem(why.into());
-    let home = std::env::var_os("HOME").unwrap_or_default();
-    let command = if why == project::NO_HISTORY { project::new_copy(Path::new(&home), &app.get_repo()) } else { String::new() };
+    app.set_folder_problem(os::words(why).into());
+    let command = if why == project::NO_HISTORY { project::new_copy(&os::home(), &app.get_repo()) } else { String::new() };
     app.set_folder_command(command.into());
 }
 
 /// Accepts the folder or says why not. A refused folder leaves the current one in place.
 fn use_folder(app: &App, folder: &Path) {
     let result = project::check(folder).and_then(|()| {
-        project::remember(folder, &project::data_dir()).map_err(|e| format!("The app couldn't remember that folder: {e}."))
+        project::remember(folder, &os::data_dir()).map_err(|e| format!("The app couldn't remember that folder: {e}."))
     });
     match result {
         Ok(()) => {
             app.set_installing(false);
             app.set_backing_up(false);
             app.set_folder(folder.display().to_string().into());
-            app.set_site(project::remembered_site(folder, &project::data_dir()).unwrap_or_default().into());
+            app.set_site(project::remembered_site(folder, &os::data_dir()).unwrap_or_default().into());
             reset(app);
         }
         Err(why) => refuse(app, &why),
@@ -95,18 +96,18 @@ fn show(app: &App, event: Event) {
             // An address the person gave may be their own domain; an update only knows Cloudflare's.
             if app.get_backing_up() || app.get_site().is_empty() {
                 // Only saves typing it again.
-                let _ = project::remember_site(Path::new(app.get_folder().as_str()), &site, &project::data_dir());
+                let _ = project::remember_site(Path::new(app.get_folder().as_str()), &site, &os::data_dir());
                 app.set_site(site.into());
             }
         }
         Event::Saved(folder) => app.set_saved(folder.display().to_string().into()),
         Event::Online(address) => {
             if let Some(site) = &address {
-                let _ = project::remember_site(Path::new(app.get_folder().as_str()), site, &project::data_dir());
+                let _ = project::remember_site(Path::new(app.get_folder().as_str()), site, &os::data_dir());
             }
             app.set_address(address.unwrap_or_default().into());
             app.set_online(true);
-            if let Err(e) = project::remember(Path::new(app.get_folder().as_str()), &project::data_dir()) {
+            if let Err(e) = project::remember(Path::new(app.get_folder().as_str()), &os::data_dir()) {
                 app.set_folder_problem(format!("The app couldn't remember this folder: {e}.").into());
             }
         }
@@ -119,7 +120,7 @@ fn launch(app: &App, job: impl FnOnce(&str, &Path, &dyn Fn(Event)) -> Result<(),
     app.set_running(true);
     let weak = app.as_weak();
     thread::spawn(move || {
-        let log = project::data_dir().join("last-update.log");
+        let log = os::data_dir().join("last-update.log");
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
         let on = |event| {
             let _ = weak.upgrade_in_event_loop(|app| show(&app, event));
@@ -209,24 +210,16 @@ fn short(text: &str, home: &str) -> String {
     }
 }
 
-fn copy(text: &str) {
-    if let Ok(mut child) = Command::new("/usr/bin/pbcopy").env("LANG", "en_US.UTF-8").stdin(Stdio::piped()).spawn() {
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(text.as_bytes());
-        }
-        let _ = child.wait();
-    }
-}
-
 fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
     let about = About::new()?;
-    let home = std::env::var("HOME").unwrap_or_default();
+    // Windows has no short name for the home folder that people know.
+    let home = if cfg!(windows) { String::new() } else { os::home().display().to_string() };
     app.on_short(move |text| short(&text, &home).into());
     // Freshbos's update script reads the same variable; the stand-ins set it.
     app.set_repo(std::env::var("FRESHBOS_UPSTREAM_URL").unwrap_or_else(|_| REPO.into()).into());
     reset(&app);
-    if let Some(folder) = project::remembered(&project::data_dir()) {
+    if let Some(folder) = project::remembered(&os::data_dir()) {
         use_folder(&app, &folder);
     }
 
@@ -265,13 +258,11 @@ fn main() -> Result<(), slint::PlatformError> {
         app.set_site_problem("".into());
         choose_folder(weak.clone(), "Choose where to save the backup", back_up);
     });
-    app.on_show_in_finder(|folder| {
-        let _ = Command::new("/usr/bin/open").arg("-R").arg(folder.as_str()).status();
-    });
-    app.on_copy(|text| copy(&text));
+    app.on_show_folder(|folder| os::show_folder(&folder));
+    app.on_copy(|text| os::copy(&text));
     app.on_open(|address| {
         if address.starts_with("https://") {
-            let _ = Command::new("/usr/bin/open").arg(address.as_str()).status();
+            os::open(&address);
         }
     });
     app.on_show_about(move || {

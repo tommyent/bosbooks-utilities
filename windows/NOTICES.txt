@@ -1,0 +1,12 @@
+Freshbos Utilities includes these programs. Each keeps its own licence.
+
+Git for Windows 2.56.1.2 (MinGit), GNU General Public License version 2: see git/LICENSE.txt
+  Left out: Git Credential Manager and the document converters. usr/bin/bash.exe is a copy of its sh.exe.
+  Source: https://github.com/git-for-windows/git/tree/v2.56.1.windows.2
+  It comes with GNU Bash, coreutils, grep, sed, gawk, findutils and diffutils (GNU General Public License version 3
+  or later), OpenSSH, OpenSSL, curl and the libraries they need, built by MSYS2.
+  Source of each: https://packages.msys2.org and https://github.com/git-for-windows/build-extra
+Node.js 26.15.1, MIT and others: see node/LICENSE
+  Source: https://github.com/nodejs/node/tree/v26.15.1
+pnpm 12.29.0, MIT
+  Source: https://github.com/pnpm/pnpm/tree/v12.29.0
