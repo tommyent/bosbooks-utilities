@@ -271,12 +271,12 @@ impl Drop for SecretsFile {
 }
 
 /// The address in what `cf deploy` prints: "Deployed freshbos triggers (1.02 sec)", then one
-/// target a line.
+/// target a line. cf draws a "│" down the left of both.
 fn address(output: &str) -> Option<String> {
     output
         .lines()
         .skip_while(|l| !(l.contains("Deployed") && l.contains("triggers")))
-        .map(str::trim)
+        .map(|l| l.trim_matches(|c: char| c == '│' || c.is_whitespace()))
         .find(|l| l.starts_with("https://"))
         .map(String::from)
 }
