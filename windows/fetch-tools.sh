@@ -29,7 +29,8 @@ unzip -qo "$git" -d tools/windows/git -x '*/git-credential-manager*' '*/libSkiaS
 # Freshbos runs its update script with bash, and MinGit has Bash only under the name sh.
 cp tools/windows/git/usr/bin/sh.exe tools/windows/git/usr/bin/bash.exe
 # Only the program and its licence: Freshbos's commands never call npm.
-unzip -qoj "$node" '*/node.exe' '*/LICENSE' -d tools/windows/node
+root=$(basename "$node" .zip)
+unzip -qoj "$node" "$root/node.exe" "$root/LICENSE" -d tools/windows/node
 unzip -qo "$pnpm" -d tools/windows/pnpm
 cp windows/run.cmd windows/gitconfig windows/NOTICES.txt tools/windows/
 cp LICENSE tools/windows/LICENSE.txt
