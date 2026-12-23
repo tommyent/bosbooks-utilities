@@ -1,0 +1,4 @@
+{
+  "signed": "{\"version\": \"0.3.0\", \"url\": \"https://github.com/tommyent/freshbos-utilities/releases/download/windows-v0.3.0/Freshbos-Utilities-Windows-0.3.0-Setup.exe\", \"size\": 71102403, \"notes\": \"Freshbos Utilities now updates itself.\\n\\n\u2022 The app asks once whether it may look for a new version each time it opens. When there is one, it shows what's new, then downloads and installs it.\\n\u2022 Help \u2192 Check for Updates\u2026 looks right away.\\n\u2022 An update never interrupts an install, an update or a backup of your Freshbos. It waits until that is done.\", \"signature\": \"dfee7f6a657140f9a2b0805e3c53e37a0175a699dcf4448ef939bd658c17a107a472f976af138c99e8bde74bc0ff01d103718fa1cd86b9787928d1771d45a101\"}",
+  "signature": "c125b9c278662a4858725adbaab6648f28e16c0d9969df46d91442b7447e62d6e21278d8f5f763b807dbff7fbaee2848a786e22dc20b39c246c11bf2958f6004"
+}

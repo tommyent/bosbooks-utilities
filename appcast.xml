@@ -1,0 +1,23 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Freshbos Utilities</title>
+        <item>
+            <title>0.3.0</title>
+            <pubDate>Wed, 23 Dec 2026 12:38:03 -0500</pubDate>
+            <link>https://github.com/tommyent/freshbos-utilities</link>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.5</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[Freshbos Utilities now updates itself.
+
+- The app asks once whether it may look for new versions on its own. When there is one, it shows what's new, then downloads and installs it.
+- **Freshbos Utilities → Check for Updates…** looks right away.
+- An update never interrupts an install, an update or a backup of your Freshbos. It waits until that is done.
+
+]]></description>
+            <enclosure url="https://github.com/tommyent/freshbos-utilities/releases/download/v0.3.0/Freshbos-Utilities-0.3.0.dmg" length="106155707" type="application/octet-stream" sparkle:edSignature="EIohIG5qvYwdHrJQMlU2xa2StOs4Bz+vO1b8aMm9VqjCH6qXhoiObwQDGu6rJBGZg6ZAU93fkUJDigAYE8m6BQ=="/>
+        </item>
+    </channel>
+</rss>
