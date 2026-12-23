@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BosBooks Utilities: install, update and back up BosBooks</title>
+  <meta name="description" content="A free app for Mac and Windows that installs BosBooks in your own Cloudflare account, updates it and backs it up, without a terminal.">
+  <meta name="theme-color" content="#0f766e">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="BosBooks Utilities">
+  <meta property="og:description" content="Install BosBooks, update it and back it up from one app for Mac and Windows.">
+  <meta property="og:url" content="https://tommyent.github.io/bosbooks-utilities/">
+  <meta property="og:image" content="https://tommyent.github.io/bosbooks-utilities/images/update.png">
+  <link rel="canonical" href="https://tommyent.github.io/bosbooks-utilities/">
+  <link rel="icon" href="images/icon.png">
+  <style>
+    :root {
+      --bg: #f4f8f7;
+      --surface: #ffffff;
+      --ink: #14201e;
+      --ink-2: #46544f;
+      --line: rgba(20, 32, 30, 0.12);
+      --accent: #0f766e;
+      --accent-hover: #0b5f59;
+      --mint: #d8f3ec;
+      --dark: #0d2623;
+      --dark-ink-2: #a9c4bf;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", "Helvetica Neue", sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    img { display: block; max-width: 100%; height: auto; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    a:hover { color: var(--accent-hover); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+    section[id] { scroll-margin-top: 64px; }
+
+    .wrap { width: min(1080px, calc(100% - 48px)); margin-inline: auto; }
+    .skip { position: absolute; left: -9999px; top: 12px; padding: 10px 16px; background: var(--ink); color: #fff; border-radius: 8px; z-index: 10; }
+    .skip:focus { left: 16px; }
+
+    header { position: sticky; top: 0; z-index: 5; background: rgba(244, 248, 247, 0.9); backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px); border-bottom: 1px solid var(--line); }
+    header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-size: 17px; font-weight: 650; letter-spacing: -0.02em; text-decoration: none; white-space: nowrap; }
+    nav { display: flex; gap: 26px; font-size: 14.5px; font-weight: 500; }
+    nav a { padding: 6px 2px; color: var(--ink-2); text-decoration: none; }
+    nav a:hover { color: var(--ink); }
+
+    h1, h2 { margin: 0; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance; }
+    h1 { font-size: clamp(2.4rem, 5vw, 3.9rem); line-height: 1.04; }
+    h2 { font-size: clamp(1.8rem, 3.2vw, 2.5rem); line-height: 1.1; }
+    p { margin: 0; text-wrap: pretty; }
+    .lede { font-size: clamp(1.05rem, 1.5vw, 1.2rem); color: var(--ink-2); max-width: 54ch; }
+
+    .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 22px; border-radius: 12px; border: 1px solid transparent; font-size: 16px; font-weight: 600; text-decoration: none; transition: background-color 150ms ease; }
+    .btn-main { background: var(--accent); color: #fff; }
+    .btn-main:hover { background: var(--accent-hover); color: #fff; }
+    .btn-plain { background: #fff; color: var(--ink); border-color: rgba(20, 32, 30, 0.2); }
+    .btn-plain:hover { background: var(--mint); color: var(--ink); }
+
+    .hero { background: var(--bg); border-bottom: 1px solid var(--line); padding: 72px 0 80px; }
+    .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center; }
+    .stack { display: grid; gap: 22px; justify-items: start; }
+    .small { font-size: 14px; color: var(--ink-2); }
+
+    .shot { width: 100%; max-width: 520px; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 24px 56px -24px rgba(13, 38, 35, 0.35); }
+    .shot-box { display: flex; justify-content: center; }
+
+    .task { padding: 96px 0; border-bottom: 1px solid var(--line); }
+    .task.tint { background: var(--bg); }
+    .row-top { align-items: start; }
+    ol.facts { padding-left: 0; counter-reset: step; }
+    ol.facts li { display: flex; gap: 14px; counter-increment: step; }
+    ol.facts li::before { content: counter(step); color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
+    .facts { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; border-top: 1px solid var(--line); }
+    .facts li { padding: 14px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+    .facts strong { color: var(--ink); font-weight: 650; }
+
+    .good { padding: 88px 0; }
+    dl { margin: 40px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 48px; }
+    dt { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+    dd { margin: 6px 0 0; color: var(--ink-2); max-width: 56ch; }
+
+    .close { background: var(--dark); color: #fff; padding: 80px 0; }
+    .close .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 32px; }
+    .close .btn-main { background: #fff; color: var(--dark); }
+    .close .btn-main:hover { background: var(--mint); }
+    .close .btn-plain { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+    .close .btn-plain:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    .close .small { color: var(--dark-ink-2); margin-top: 12px; }
+    .close :focus-visible, footer :focus-visible { outline-color: #fff; }
+
+    footer { background: var(--dark); color: var(--dark-ink-2); font-size: 14px; }
+    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 32px; padding: 24px 0 32px; border-top: 1px solid rgba(255, 255, 255, 0.16); }
+    footer nav { gap: 22px; font-size: 14px; }
+    footer nav a { padding: 0; color: var(--dark-ink-2); }
+    footer nav a:hover { color: #fff; }
+
+    @media (max-width: 860px) {
+      .row { grid-template-columns: 1fr; gap: 44px; }
+      .task { padding: 72px 0; }
+      dl { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .wrap { width: calc(100% - 36px); }
+      header nav { display: none; }
+      .hero { padding: 48px 0 60px; }
+      .buttons, .btn { width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header>
+    <div class="wrap">
+      <a class="brand" href="#main"><img src="images/icon.png" width="30" height="30" alt="">BosBooks Utilities</a>
+      <nav aria-label="Page">
+        <a href="#install">Install</a>
+        <a href="#update">Update</a>
+        <a href="#backup">Back up</a>
+        <a href="https://github.com/tommyent/bosbooks-utilities">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap row">
+        <div class="stack">
+          <h1>Run your own BosBooks without a terminal.</h1>
+          <p class="lede">BosBooks Utilities installs <a href="https://github.com/wesbos/freshbos">BosBooks</a> in your own Cloudflare account, keeps it up to date and backs it up.</p>
+          <div class="buttons">
+            <a class="btn btn-main" data-get="mac" href="https://github.com/tommyent/bosbooks-utilities/releases/latest">Download for Mac</a>
+            <a class="btn btn-plain" data-get="windows" href="https://github.com/tommyent/bosbooks-utilities/releases/tag/windows-v0.4.0">Download for Windows</a>
+          </div>
+          <p class="small">Free and open source. macOS 13.5 or later on Apple silicon, or 64-bit Windows 10 (22H2) or 11.</p>
+        </div>
+        <div class="shot-box">
+          <img class="shot" src="images/update.png" width="1160" height="1224" alt="A finished update: BosBooks is up to date, and three steps with a check mark">
+        </div>
+      </div>
+    </section>
+
+    <section class="task" id="install">
+      <div class="wrap row">
+        <div class="stack">
+          <h2>Install it in your Cloudflare account</h2>
+          <p class="lede">You need a <a href="https://dash.cloudflare.com/sign-up">Cloudflare account</a>. If yours is new, first turn on R2, Cloudflare's file storage. Cloudflare asks for a card there, and BosBooks's guide explains <a href="https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md">what is free</a>.</p>
+          <ol class="facts">
+            <li><span>Pick an empty folder and press <strong>Install BosBooks</strong>.</span></li>
+            <li><span>Approve the Cloudflare sign-in if your browser opens it.</span></li>
+            <li><span>Save the setup code and encryption key in your password manager.</span></li>
+            <li><span>Open your new address and enter the setup code to finish.</span></li>
+          </ol>
+        </div>
+        <div class="shot-box">
+          <img class="shot" src="images/install-steps.png" width="1160" height="1004" loading="lazy" alt="Ready to install: the folder BosBooks goes into, five steps and an Install BosBooks button">
+        </div>
+      </div>
+    </section>
+
+    <section class="task tint" id="update">
+      <div class="wrap row row-top">
+        <div class="stack">
+          <h2>Update it with one button</h2>
+          <p class="lede">The app gets the latest BosBooks release, installs what it needs and puts it online.</p>
+        </div>
+        <ul class="facts">
+            <li><strong>Changed the code yourself?</strong> Your changes are kept. If they clash with the update, the app stops before anything goes online and lists the files.</li>
+            <li><strong>Used the Deploy to Cloudflare button?</strong> Your copy lives on GitHub, so update it from <a href="https://github.com/wesbos/freshbos/blob/main/docs/updating.md">the banner in BosBooks</a> instead.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="task" id="backup">
+      <div class="wrap row">
+        <div class="stack">
+          <h2>Back it up to your computer</h2>
+          <p class="lede">Choose where to save, and the app puts every record and uploaded file in a new folder there.</p>
+          <ul class="facts">
+            <li><strong>More than one business?</strong> The backup covers the first one.</li>
+            <li><strong>Keep it private.</strong> It holds your clients' details, passwords in scrambled form and bank connections.</li>
+          </ul>
+        </div>
+        <div class="shot-box">
+          <img class="shot" src="images/backup-steps.png" width="1160" height="560" loading="lazy" alt="Backup complete: four steps with a check mark, and a reminder to keep the backup private">
+        </div>
+      </div>
+    </section>
+
+    <section class="good">
+      <div class="wrap">
+        <h2>Before you download</h2>
+        <dl>
+          <div>
+            <dt>Nothing else to set up</dt>
+            <dd>Git, Node.js and pnpm are inside the app. Copies already on your computer are left alone.</dd>
+          </div>
+          <div>
+            <dt>Windows shows a warning</dt>
+            <dd>The Windows app isn't signed. If you see “Windows protected your PC”, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</dd>
+          </div>
+          <div>
+            <dt>No server or analytics of its own</dt>
+            <dd>The app talks to GitHub, the npm registry, Cloudflare and your own BosBooks. The README lists <a href="https://github.com/tommyent/bosbooks-utilities#what-it-connects-to">what it connects to and keeps</a>.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="close">
+      <div class="wrap">
+        <h2>Get BosBooks Utilities</h2>
+        <div>
+          <div class="buttons">
+            <a class="btn btn-main" data-get="mac" href="https://github.com/tommyent/bosbooks-utilities/releases/latest">Download for Mac</a>
+            <a class="btn btn-plain" data-get="windows" href="https://github.com/tommyent/bosbooks-utilities/releases/tag/windows-v0.4.0">Download for Windows</a>
+          </div>
+          <p class="small">After that, the app can update itself.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>An independent app. Not part of the BosBooks project or affiliated with FreshBooks.</span>
+      <nav aria-label="Links">
+        <a href="https://github.com/tommyent/bosbooks-utilities/releases">Releases</a>
+        <a href="https://github.com/tommyent/bosbooks-utilities#readme">Guide</a>
+        <a href="https://github.com/tommyent/bosbooks-utilities/blob/main/LICENSE">License</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    // The app's update feeds sit beside this page, so the buttons follow every release. Without them, the links above stand.
+    const get = (file) => fetch(file).then((r) => (r.ok ? r.text() : Promise.reject(r.status)));
+    const point = (system, url) => {
+      if (!url.startsWith("https://github.com/tommyent/bosbooks-utilities/releases/download/")) return;
+      document.querySelectorAll(`[data-get="${system}"]`).forEach((a) => { a.href = url; });
+    };
+    get("appcast.xml").then((t) => point("mac", new DOMParser().parseFromString(t, "text/xml").querySelector("enclosure").getAttribute("url"))).catch(() => {});
+    get("windows-update.json").then((t) => point("windows", JSON.parse(JSON.parse(t).signed).url)).catch(() => {});
+  </script>
+</body>
+</html>
