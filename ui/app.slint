@@ -1,4 +1,4 @@
-import { AboutSlint, Button, LineEdit, Palette, ScrollView, Spinner, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
+import { AboutSlint, LineEdit, Palette, ScrollView, Spinner, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
 
 export enum StepState { waiting, running, done, failed }
 
@@ -7,6 +7,74 @@ export struct FailureText {
     message: string,
     command: string,
     lines: string,
+}
+
+global Look {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> accent: self.dark ? #118077 : #0f766e;
+    out property <color> on-accent: #ffffff;
+}
+
+// The toolkit's own button puts a gradient on a primary one, and no setting removes it.
+component PushButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    property <color> face: root.primary && root.enabled ? Look.accent : Look.dark ? #ffffff1c : #ffffff;
+    property <color> shade: root.primary && root.enabled ? #000000 : Look.dark ? #ffffff : #000000;
+
+    height: 28px;
+    min-width: max(72px, label.preferred-width + 28px);
+    horizontal-stretch: 0;
+    border-radius: 7px;
+    background: root.face;
+    border-width: root.primary && root.enabled ? 0px : 1px;
+    border-color: Look.dark ? #ffffff1f : #00000026;
+    opacity: root.enabled ? 1 : 0.5;
+    forward-focus: keys;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    if keys.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 10px;
+        border-width: 2px;
+        border-color: Look.accent.with-alpha(0.55);
+    }
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: root.shade.with-alpha(!root.enabled ? 0 : touch.pressed ? 0.16 : touch.has-hover ? 0.07 : 0);
+        animate background { duration: 100ms; }
+    }
+    label := Text {
+        text: root.text;
+        color: root.primary && root.enabled ? Look.on-accent : Palette.foreground;
+        font-weight: root.primary ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    keys := FocusScope {
+        x: 0;
+        width: 0;  // Clicks go to the button, not here.
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
 }
 
 component StepRow inherits HorizontalLayout {
@@ -65,7 +133,7 @@ component CopyRow inherits HorizontalLayout {
     }
     VerticalLayout {
         alignment: center;
-        Button { text: "Copy"; clicked => { root.copy(); } }
+        PushButton { text: "Copy"; clicked => { root.copy(); } }
     }
 }
 
@@ -158,11 +226,11 @@ export component App inherits Window {
                 }
                 if root.folder == "": VerticalLayout {
                     alignment: center;
-                    Button { text: "Install Freshbos…"; clicked => { root.choose-new-folder(); } }
+                    PushButton { text: "Install Freshbos…"; clicked => { root.choose-new-folder(); } }
                 }
                 VerticalLayout {
                     alignment: center;
-                    Button {
+                    PushButton {
                         text: root.folder == "" ? "Choose…" : "Change…";
                         enabled: !root.running;
                         clicked => { root.choose-folder(); }
@@ -182,14 +250,14 @@ export component App inherits Window {
             }
             if !root.online: HorizontalLayout {
                 spacing: 8px;
-                Button {
-                    horizontal-stretch: 1;
+                alignment: LayoutAlignment.start;
+                PushButton {
                     text: root.installing ? (root.running ? "Installing…" : "Install") : (root.running && !root.backing-up ? "Updating…" : "Update");
                     primary: !root.backing-up;
                     enabled: root.folder != "" && !root.running;
                     clicked => { root.start(); }
                 }
-                if !root.installing: Button {
+                if !root.installing: PushButton {
                     text: root.running && root.backing-up ? "Backing up…" : "Back Up…";
                     enabled: root.folder != "" && !root.running;
                     clicked => { root.plan-backup(); }
@@ -213,7 +281,7 @@ export component App inherits Window {
                     if root.site-problem != "": Text { text: root.site-problem; color: #d43c32; wrap: word-wrap; }
                     HorizontalLayout {
                         alignment: end;
-                        Button { text: "Choose Where to Save…"; primary: true; clicked => { root.back-up(); } }
+                        PushButton { text: "Choose Where to Save…"; primary: true; clicked => { root.back-up(); } }
                     }
                 }
             }
@@ -244,7 +312,7 @@ export component App inherits Window {
                     Text { text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use Settings → Backups in Freshbos."; wrap: word-wrap; }
                     HorizontalLayout {
                         alignment: end;
-                        Button { text: "Show in Finder"; clicked => { root.show-in-finder(root.saved); } }
+                        PushButton { text: "Show in Finder"; clicked => { root.show-in-finder(root.saved); } }
                     }
                 }
             }
@@ -265,7 +333,7 @@ export component App inherits Window {
                     CopyRow { text: root.encryption-key; copy => { root.copy(self.text); } }
                     if !root.running: HorizontalLayout {
                         alignment: end;
-                        Button { text: "I saved them"; primary: true; clicked => { root.keys-saved(); } }
+                        PushButton { text: "I saved them"; primary: true; clicked => { root.keys-saved(); } }
                     }
                 }
             }

@@ -171,8 +171,10 @@ fn finish(app: &App, result: Result<(), failure::Failure>) {
         return;
     };
     let steps = app.get_steps();
-    if let Some(row) = steps.iter().position(|s| s == StepState::Running) {
-        steps.set_row_data(row, StepState::Failed);
+    for (row, state) in steps.iter().enumerate() {
+        if state == StepState::Running {
+            steps.set_row_data(row, StepState::Failed);
+        }
     }
     app.set_failure(FailureText {
         title: f.title.into(),

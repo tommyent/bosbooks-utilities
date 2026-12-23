@@ -152,16 +152,14 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
         Ok(())
     });
     // Whatever happened, the code goes.
+    on(Event::Started(Step::Remove));
     let removed = remove_code(&run, &note);
     match (result, removed) {
         (Ok(()), Ok(())) => {
             on(Event::Done(Step::Remove));
             Ok(())
         }
-        (Ok(()), Err(f)) => {
-            on(Event::Started(Step::Remove));
-            Err(f)
-        }
+        (Ok(()), Err(f)) => Err(f),
         (Err(f), Ok(())) => {
             on(Event::Done(Step::Remove));
             Err(f)
