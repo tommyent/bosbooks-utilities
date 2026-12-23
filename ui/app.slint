@@ -1,4 +1,4 @@
-import { AboutSlint, Button, Palette, ScrollView, Spinner, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
+import { AboutSlint, Button, LineEdit, Palette, ScrollView, Spinner, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
 
 export enum StepState { waiting, running, done, failed }
 
@@ -103,11 +103,20 @@ export component App inherits Window {
     in property <string> address;
     in property <string> setup-code;
     in property <string> encryption-key;
+    // Backing Freshbos up rather than updating it.
+    in property <bool> backing-up;
+    in-out property <string> site;
+    in property <string> site-problem;
+    // The folder of the backup just made.
+    in property <string> saved;
 
     callback choose-folder();
     callback choose-new-folder();
     callback start();
-    callback saved();
+    callback keys-saved();
+    callback plan-backup();
+    callback back-up();
+    callback show-in-finder(string);
     callback copy(string);
     callback show-about();
 
@@ -171,11 +180,42 @@ export component App inherits Window {
                 text: "This downloads Freshbos from " + root.repo + " and puts it online in your Cloudflare account.";
                 wrap: word-wrap;
             }
-            if !root.online: Button {
-                text: root.installing ? (root.running ? "Installing…" : "Install") : (root.running ? "Updating…" : "Update");
-                primary: true;
-                enabled: root.folder != "" && !root.running;
-                clicked => { root.start(); }
+            if !root.online: HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    horizontal-stretch: 1;
+                    text: root.installing ? (root.running ? "Installing…" : "Install") : (root.running && !root.backing-up ? "Updating…" : "Update");
+                    primary: !root.backing-up;
+                    enabled: root.folder != "" && !root.running;
+                    clicked => { root.start(); }
+                }
+                if !root.installing: Button {
+                    text: root.running && root.backing-up ? "Backing up…" : "Back Up…";
+                    enabled: root.folder != "" && !root.running;
+                    clicked => { root.plan-backup(); }
+                }
+            }
+
+            if root.backing-up && !root.running && root.saved == "": Rectangle {
+                background: Palette.alternate-background;
+                border-radius: 8px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    Text { text: "Save a copy of your Freshbos on this Mac"; font-weight: 700; font-size: 15px; wrap: word-wrap; }
+                    Text { text: "It has every record and uploaded file. If your Freshbos holds more than one business, it covers the first one."; wrap: word-wrap; }
+                    Text { text: "Your Freshbos address"; font-weight: 600; }
+                    LineEdit {
+                        text <=> root.site;
+                        placeholder-text: "https://books.example.com";
+                        accepted => { root.back-up(); }
+                    }
+                    if root.site-problem != "": Text { text: root.site-problem; color: #d43c32; wrap: word-wrap; }
+                    HorizontalLayout {
+                        alignment: end;
+                        Button { text: "Choose Where to Save…"; primary: true; clicked => { root.back-up(); } }
+                    }
+                }
             }
 
             for state[i] in root.steps: StepRow {
@@ -186,6 +226,27 @@ export component App inherits Window {
             if root.installing && root.running && root.steps[2] == StepState.running: Text {
                 text: "If a Cloudflare page opens in your browser, approve the sign-in there within 5 minutes. To see the code it asks you to check, turn on “Show what the commands print”.";
                 wrap: word-wrap;
+            }
+
+            if root.backing-up && root.running && root.steps[1] == StepState.running: Text {
+                text: "Freshbos usually opens within a minute. It can take 5 minutes while someone is using it.";
+                wrap: word-wrap;
+            }
+
+            if root.saved != "": Rectangle {
+                background: Palette.alternate-background;
+                border-radius: 8px;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    Text { text: "Your backup is saved"; font-weight: 700; font-size: 15px; }
+                    Text { text: root.saved; wrap: char-wrap; opacity: 0.75; }
+                    Text { text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put it back, use Settings → Backups in Freshbos."; wrap: word-wrap; }
+                    HorizontalLayout {
+                        alignment: end;
+                        Button { text: "Show in Finder"; clicked => { root.show-in-finder(root.saved); } }
+                    }
+                }
             }
 
             if root.online: Rectangle {
@@ -204,12 +265,12 @@ export component App inherits Window {
                     CopyRow { text: root.encryption-key; copy => { root.copy(self.text); } }
                     if !root.running: HorizontalLayout {
                         alignment: end;
-                        Button { text: "I saved them"; primary: true; clicked => { root.saved(); } }
+                        Button { text: "I saved them"; primary: true; clicked => { root.keys-saved(); } }
                     }
                 }
             }
 
-            if root.finished && !root.installing: Text {
+            if root.finished && !root.installing && !root.backing-up: Text {
                 text: "Freshbos is updated and online.";
                 color: #2a9d4a;
                 font-weight: 600;

@@ -2,7 +2,7 @@
 
 # Freshbos Updater
 
-A Mac app that installs [Freshbos](https://github.com/wesbos/freshbos) in your own Cloudflare account and keeps it up to date, without a terminal.
+A Mac app that installs [Freshbos](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal.
 
 <p align="center"><img src="docs/images/install.png" width="460" alt="The app ready to install: the folder Freshbos goes into, where it is downloaded from, an Install button and five steps"></p>
 
@@ -33,15 +33,25 @@ The app gets the latest Freshbos release, installs what it needs and puts it onl
 
 **Used the Deploy to Cloudflare button?** Your copy lives on GitHub, so update it from [the banner in Freshbos](https://github.com/wesbos/freshbos/blob/main/docs/updating.md) instead.
 
+## Back up Freshbos
+
+1. Press **Back Up…**.
+2. Enter your Freshbos address if the app doesn't know it yet.
+3. Press **Choose Where to Save…** and pick a folder.
+
+The app saves every record and uploaded file into a new folder there. If your Freshbos holds more than one business, it covers the first one. Freshbos usually opens for the backup within a minute, or within 5 minutes while someone is using it.
+
+Keep the backup private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use **Settings → Backups → Restore from backup** in Freshbos with the `database.sql` file. Uploaded files go back [by hand](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md#backups).
+
 ## If something stops
 
 The app says what went wrong and what to do. When the fix is a command, there is a **Copy** button for it, and the command works in Terminal without installing anything. To see everything the tools printed, turn on **Show what the commands print**.
 
 ## What it connects to
 
-Freshbos Updater downloads Freshbos from its GitHub repository and packages from the npm registry, and signs in to Cloudflare with Cloudflare's own command-line tool. It has no server or analytics of its own.
+Freshbos Updater downloads Freshbos from its GitHub repository and packages from the npm registry, and signs in to Cloudflare with Cloudflare's own command-line tool. For a backup it also connects to your Freshbos: it adds a code that can only read, uses it, and removes it again. It has no server or analytics of its own.
 
-It keeps the folder you chose and the output of the last run in `~/Library/Application Support/com.tommyent.freshbos-updater`.
+It keeps the folder you chose, your Freshbos address and the output of the last run in `~/Library/Application Support/com.tommyent.freshbos-updater`.
 
 ## Install the app
 
@@ -61,7 +71,7 @@ scripts/bundle.sh      # downloads the tools, then builds dist/Freshbos Updater.
 cargo test
 ```
 
-[test-projects](test-projects/README.md) has stand-ins for trying Install and Update without touching a Cloudflare account.
+[test-projects](test-projects/README.md) has stand-ins for trying the app without touching a Cloudflare account.
 
 ## License
 

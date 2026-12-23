@@ -74,6 +74,18 @@ pub fn remembered(data: &Path) -> Option<PathBuf> {
     fs::read_to_string(data.join("project")).ok().map(PathBuf::from)
 }
 
+/// The address of the Freshbos in `folder`, once the app has seen it.
+pub fn remember_site(folder: &Path, site: &str, data: &Path) -> io::Result<()> {
+    fs::create_dir_all(data)?;
+    fs::write(data.join("site"), [site.as_bytes(), b"\n", folder.as_os_str().as_encoded_bytes()].concat())
+}
+
+pub fn remembered_site(folder: &Path, data: &Path) -> Option<String> {
+    let text = fs::read_to_string(data.join("site")).ok()?;
+    let (site, of) = text.split_once('\n')?;
+    (Path::new(of) == folder).then(|| site.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,5 +152,8 @@ mod tests {
         assert_eq!(remembered(&data), None);
         remember(&stand_in("works"), &data).unwrap();
         assert_eq!(remembered(&data), Some(stand_in("works")));
+        remember_site(&stand_in("works"), "https://a.example.com", &data).unwrap();
+        assert_eq!(remembered_site(&stand_in("works"), &data).as_deref(), Some("https://a.example.com"));
+        assert_eq!(remembered_site(&stand_in("conflicts"), &data), None);
     }
 }

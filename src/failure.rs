@@ -27,12 +27,30 @@ pub fn last_lines(output: &str) -> String {
     lines[lines.len().saturating_sub(10)..].join("\n")
 }
 
-fn sign_in(folder: &Path) -> Failure {
+/// `result` finishes "so …": what didn't happen because of it.
+fn sign_in(folder: &Path, result: &str) -> Failure {
     failure(
         "You need to sign in to Cloudflare",
-        "Your Cloudflare sign-in is missing or has expired, so nothing was put online. Paste this into Terminal, sign in on the page that opens, then try again.",
+        &format!("Your Cloudflare sign-in is missing or has expired, so {result}. Paste this into Terminal, sign in on the page that opens, then try again."),
         in_folder(folder, "pnpm exec cf auth login"),
     )
+}
+
+/// The way to sign in, if that's what cf's output asks for.
+pub fn cloudflare_sign_in(folder: &Path, output: &str, result: &str) -> Option<Failure> {
+    let text = output.to_lowercase();
+    // From cf 1.1.0's source. Its "auth server could not be reached" also says the token
+    // expired, but is a network problem that signing in again doesn't fix.
+    let signed_out = [
+        "no credentials were found",
+        "no authentication token found",
+        "your auth token has expired",
+        "necessary to set a cloudflare_api_token",
+        "could not refresh your stored oauth token",
+        "not logged in",
+    ];
+    (!text.contains("auth server could not be reached") && signed_out.iter().any(|s| text.contains(s)))
+        .then(|| sign_in(folder, result))
 }
 
 /// The update stopped on files that both the person and Freshbos changed.
@@ -86,7 +104,7 @@ pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> F
         return f;
     }
     if step == Step::SignIn {
-        let mut f = sign_in(folder);
+        let mut f = sign_in(folder, "nothing was put online");
         f.lines = last_lines(output);
         return f;
     }
@@ -112,18 +130,8 @@ pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> F
                 .into();
             return f;
         }
-        // From cf 1.1.0's source. Its "auth server could not be reached" also says the token
-        // expired, but is a network problem that signing in again doesn't fix.
-        let signed_out = [
-            "no credentials were found",
-            "no authentication token found",
-            "your auth token has expired",
-            "necessary to set a cloudflare_api_token",
-            "could not refresh your stored oauth token",
-            "not logged in",
-        ];
-        if !has("auth server could not be reached") && signed_out.iter().any(|s| has(s)) {
-            return sign_in(folder);
+        if let Some(f) = cloudflare_sign_in(folder, output, "nothing was put online") {
+            return f;
         }
         let mut f = failure(
             "The deploy didn't finish",
@@ -132,6 +140,20 @@ pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> F
         );
         f.lines = last_lines(output);
         return f;
+    }
+    if step == Step::Save && has("files couldn't be downloaded") {
+        return failure(
+            "Some files are missing from the backup",
+            "All the records are in it, but some uploaded files couldn't be downloaded. The list is in missing-files.txt in the backup's folder. Try again to get a complete one.",
+            String::new(),
+        );
+    }
+    if step == Step::Save && has("the backup is incomplete") {
+        return failure(
+            "The backup didn't finish",
+            "Something changed in Freshbos while it was being copied, so nothing was saved. Try again.",
+            String::new(),
+        );
     }
     let place = step.command_line();
     let mut f = failure(

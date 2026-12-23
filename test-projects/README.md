@@ -4,6 +4,8 @@ Each folder looks like Freshbos to the app and holds stub scripts that print and
 
 The app only accepts a folder with its own Git history. To choose one of these in the app, copy it out of this repo and run `git init` in the copy.
 
+The `backup-works` folder is for the backup tests, which bring their own stand-in site.
+
 The `install-*` folders are for Install. They bring their own stub `cf`, so the real one is never run. Quit the app, then open it with:
 
     test-projects/preview-install.sh install-works "dist/Freshbos Updater.app"

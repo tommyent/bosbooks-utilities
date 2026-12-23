@@ -1,3 +1,4 @@
+mod backup;
 mod failure;
 mod project;
 mod run;
@@ -15,7 +16,11 @@ slint::include_modules!();
 const REPO: &str = "https://github.com/wesbos/freshbos.git";
 
 fn steps(app: &App) -> &'static [Step] {
-    if app.get_installing() { Step::INSTALL } else { Step::UPDATE }
+    match (app.get_installing(), app.get_backing_up()) {
+        (true, _) => Step::INSTALL,
+        (_, true) => Step::BACKUP,
+        _ => Step::UPDATE,
+    }
 }
 
 /// Clears the last run and shows the current mode's steps as waiting.
@@ -28,6 +33,8 @@ fn reset(app: &App) {
     app.set_failure(FailureText::default());
     app.set_finished(false);
     app.set_online(false);
+    app.set_site_problem("".into());
+    app.set_saved("".into());
     app.set_output("".into());
 }
 
@@ -47,7 +54,9 @@ fn use_folder(app: &App, folder: &Path) {
     match result {
         Ok(()) => {
             app.set_installing(false);
+            app.set_backing_up(false);
             app.set_folder(folder.display().to_string().into());
+            app.set_site(project::remembered_site(folder, &project::data_dir()).unwrap_or_default().into());
             reset(app);
         }
         Err(why) => refuse(app, &why),
@@ -61,6 +70,7 @@ fn use_new_folder(app: &App, folder: &Path) {
     match keys {
         Ok(keys) => {
             app.set_installing(true);
+            app.set_backing_up(false);
             app.set_folder(folder.display().to_string().into());
             app.set_encryption_key(keys.encryption.into());
             app.set_setup_code(keys.setup.into());
@@ -81,7 +91,19 @@ fn show(app: &App, event: Event) {
         Event::Started(step) => set(step, StepState::Running),
         Event::Done(step) => set(step, StepState::Done),
         Event::Output(text) => app.set_output(text.into()),
+        Event::Address(site) => {
+            // An address the person gave may be their own domain; an update only knows Cloudflare's.
+            if app.get_backing_up() || app.get_site().is_empty() {
+                // Only saves typing it again.
+                let _ = project::remember_site(Path::new(app.get_folder().as_str()), &site, &project::data_dir());
+                app.set_site(site.into());
+            }
+        }
+        Event::Saved(folder) => app.set_saved(folder.display().to_string().into()),
         Event::Online(address) => {
+            if let Some(site) = &address {
+                let _ = project::remember_site(Path::new(app.get_folder().as_str()), site, &project::data_dir());
+            }
             app.set_address(address.unwrap_or_default().into());
             app.set_online(true);
             if let Err(e) = project::remember(Path::new(app.get_folder().as_str()), &project::data_dir()) {
@@ -91,7 +113,38 @@ fn show(app: &App, event: Event) {
     }
 }
 
+/// Runs a job away from the window, and shows what it reports.
+fn launch(app: &App, job: impl FnOnce(&str, &Path, &dyn Fn(Event)) -> Result<(), failure::Failure> + Send + 'static) {
+    reset(app);
+    app.set_running(true);
+    let weak = app.as_weak();
+    thread::spawn(move || {
+        let log = project::data_dir().join("last-update.log");
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let on = |event| {
+            let _ = weak.upgrade_in_event_loop(|app| show(&app, event));
+        };
+        let result = job(&shell, &log, &on);
+        let _ = weak.upgrade_in_event_loop(|app| finish(&app, result));
+    });
+}
+
+fn back_up(app: &App, into: &Path) {
+    let folder = PathBuf::from(app.get_folder().as_str());
+    if let Err(why) = project::check(&folder) {
+        refuse(app, &why);
+        return;
+    }
+    let Some(site) = backup::site(&app.get_site()) else { return };
+    let into = into.to_path_buf();
+    launch(app, move |shell, log, on| backup::save(shell, &folder, &site, &into, log, on));
+}
+
 fn start(app: &App) {
+    if app.get_backing_up() {
+        app.set_backing_up(false);
+        reset(app);
+    }
     let folder = PathBuf::from(app.get_folder().as_str());
     let installing = app.get_installing();
     // The folder may have been moved or changed since it was picked.
@@ -100,23 +153,14 @@ fn start(app: &App) {
         refuse(app, &why);
         return;
     }
-    reset(app);
-    app.set_running(true);
     let keys = Keys { encryption: app.get_encryption_key().into(), setup: app.get_setup_code().into() };
     let repo = app.get_repo().to_string();
-    let weak = app.as_weak();
-    thread::spawn(move || {
-        let log = project::data_dir().join("last-update.log");
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        let on = |event| {
-            let _ = weak.upgrade_in_event_loop(|app| show(&app, event));
-        };
-        let result = if installing {
-            run::install(&shell, (!downloaded).then_some(repo.as_str()), &folder, &log, &keys, on)
+    launch(app, move |shell, log, on| {
+        if installing {
+            run::install(shell, (!downloaded).then_some(repo.as_str()), &folder, log, &keys, on)
         } else {
-            run::update(&shell, &folder, &log, on)
-        };
-        let _ = weak.upgrade_in_event_loop(|app| finish(&app, result));
+            run::update(shell, &folder, log, on)
+        }
     });
 }
 
@@ -173,12 +217,31 @@ fn main() -> Result<(), slint::PlatformError> {
         choose_folder(weak.clone(), "Choose an empty folder for Freshbos", use_new_folder);
     });
     let weak = app.as_weak();
-    app.on_saved(move || {
+    app.on_keys_saved(move || {
         let app = weak.unwrap();
         use_folder(&app, Path::new(app.get_folder().as_str()));
     });
     let weak = app.as_weak();
     app.on_start(move || start(&weak.unwrap()));
+    let weak = app.as_weak();
+    app.on_plan_backup(move || {
+        let app = weak.unwrap();
+        app.set_backing_up(true);
+        reset(&app);
+    });
+    let weak = app.as_weak();
+    app.on_back_up(move || {
+        let app = weak.unwrap();
+        if backup::site(&app.get_site()).is_none() {
+            app.set_site_problem("That isn't a web address the app can use. It looks like https://books.example.com.".into());
+            return;
+        }
+        app.set_site_problem("".into());
+        choose_folder(weak.clone(), "Choose where to save the backup", back_up);
+    });
+    app.on_show_in_finder(|folder| {
+        let _ = Command::new("/usr/bin/open").arg("-R").arg(folder.as_str()).status();
+    });
     app.on_copy(|text| copy(&text));
     app.on_show_about(move || {
         let _ = about.show();

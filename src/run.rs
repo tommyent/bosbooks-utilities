@@ -20,11 +20,15 @@ pub enum Step {
     SignIn,
     Deploy,
     Address,
+    Allow,
+    Save,
+    Remove,
 }
 
 impl Step {
     pub const UPDATE: &[Step] = &[Step::Update, Step::Install, Step::Deploy];
     pub const INSTALL: &[Step] = &[Step::Clone, Step::Install, Step::SignIn, Step::Deploy, Step::Address];
+    pub const BACKUP: &[Step] = &[Step::Install, Step::Allow, Step::Save, Step::Remove];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -34,6 +38,9 @@ impl Step {
             Step::SignIn => "Sign in to Cloudflare",
             Step::Deploy => "Put it online",
             Step::Address => "Tell Freshbos its address",
+            Step::Allow => "Open Freshbos for the backup",
+            Step::Save => "Save the backup on this Mac",
+            Step::Remove => "Close it again",
         }
     }
 
@@ -45,6 +52,9 @@ impl Step {
             Step::SignIn => "pnpm exec cf auth login",
             Step::Deploy => "pnpm run deploy",
             Step::Address => "pnpm exec cf workers secrets update APP_URL",
+            Step::Allow => "pnpm exec cf workers secrets bulk-edit",
+            Step::Save => "pnpm run backup",
+            Step::Remove => "pnpm exec cf workers secrets delete BACKUP_TOKEN",
         }
     }
 }
@@ -56,13 +66,17 @@ pub enum Event {
     Output(String),
     /// A new install is online, at this address when deploy's output shows one.
     Online(Option<String>),
+    /// This folder's Freshbos is at this address.
+    Address(String),
+    /// A backup is in this folder.
+    Saved(PathBuf),
 }
 
-type Env = Vec<(String, String)>;
+pub type Env = Vec<(String, String)>;
 
 /// A command in its own session: no terminal, so nothing can stop to ask a question the person
 /// can't see. cf then prints an error instead of prompting.
-fn detached(program: impl AsRef<OsStr>) -> Command {
+pub fn detached(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     command.stdin(Stdio::null());
     // SAFETY: setsid is async-signal-safe and touches no memory.
@@ -122,7 +136,7 @@ fn tool(program: &str, folder: &Path, vars: &Env) -> Command {
 }
 
 /// Output as text, without terminal color codes.
-fn plain(bytes: &[u8]) -> String {
+pub fn plain(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -141,21 +155,21 @@ fn plain(bytes: &[u8]) -> String {
     out
 }
 
-fn broke(e: io::Error) -> Failure {
+pub fn broke(e: io::Error) -> Failure {
     failure("The app couldn't start the next step", &format!("This Mac reported: {e}."), String::new())
 }
 
 /// One run of several commands in one folder. Output goes to `log`, a file rather than a pipe,
 /// so a running command isn't cut off if the app quits.
-struct Run<'a> {
-    folder: &'a Path,
-    vars: Env,
-    log: &'a Path,
+pub struct Run<'a> {
+    pub folder: &'a Path,
+    pub vars: Env,
+    pub log: &'a Path,
     on: &'a dyn Fn(Event),
 }
 
 impl<'a> Run<'a> {
-    fn new(shell: &str, folder: &'a Path, log: &'a Path, on: &'a dyn Fn(Event)) -> Result<Self, Failure> {
+    pub fn new(shell: &str, folder: &'a Path, log: &'a Path, on: &'a dyn Fn(Event)) -> Result<Self, Failure> {
         let vars = shell_env(shell);
         if let Some(dir) = log.parent() {
             fs::create_dir_all(dir).map_err(broke)?;
@@ -165,7 +179,7 @@ impl<'a> Run<'a> {
     }
 
     /// Runs one command to its end: its exit code when it failed, and what it printed.
-    fn command(&self, program: &str, args: &[&str]) -> Result<(Option<i32>, bool, String), Failure> {
+    pub fn command(&self, program: &str, args: &[&str]) -> Result<(Option<i32>, bool, String), Failure> {
         let start = fs::metadata(self.log).map_err(broke)?.len() as usize;
         let file = File::options().append(true).open(self.log).map_err(broke)?;
         let mut child = tool(program, self.folder, &self.vars)
@@ -190,7 +204,7 @@ impl<'a> Run<'a> {
     }
 
     /// Runs a step's command and returns what it printed.
-    fn step(&self, step: Step, program: &str, args: &[&str]) -> Result<String, Failure> {
+    pub fn step(&self, step: Step, program: &str, args: &[&str]) -> Result<String, Failure> {
         (self.on)(Event::Started(step));
         let (code, ok, output) = self.command(program, args)?;
         if ok {
@@ -210,8 +224,22 @@ impl<'a> Run<'a> {
     }
 
     /// A question the app asks for itself, kept out of the shown output.
-    fn quiet(&self, program: &str, args: &[&str]) -> io::Result<Output> {
+    pub fn quiet(&self, program: &str, args: &[&str]) -> io::Result<Output> {
         tool(program, self.folder, &self.vars).args(args).output()
+    }
+
+    /// The project's own tools, with Cloudflare's cf among them.
+    pub fn install_tools(&self) -> Result<(), Failure> {
+        self.step(Step::Install, "pnpm", &["install"])?;
+        // Without the project's own copy, `pnpm exec cf` would run any other cf on this Mac.
+        if !self.folder.join("node_modules/.bin/cf").exists() {
+            return Err(failure(
+                "Freshbos didn't install completely",
+                "Cloudflare's tool, cf, is missing from the folder after installing. Try again.",
+                String::new(),
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -220,8 +248,18 @@ pub fn update(shell: &str, folder: &Path, log: &Path, on: impl Fn(Event)) -> Res
     let run = Run::new(shell, folder, log, &on)?;
     run.step(Step::Update, "pnpm", &["run", "update:freshbos"])?;
     run.step(Step::Install, "pnpm", &["install"])?;
-    run.step(Step::Deploy, "pnpm", &["run", "deploy"])?;
+    let output = run.step(Step::Deploy, "pnpm", &["run", "deploy"])?;
+    if let Some(address) = address(&output) {
+        on(Event::Address(address));
+    }
     Ok(())
+}
+
+/// Random text from openssl: `args` say how long and in which form.
+pub fn random(args: &[&str]) -> io::Result<String> {
+    let out = Command::new("/usr/bin/openssl").arg("rand").args(args).output()?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if out.status.success() && !text.is_empty() { Ok(text) } else { Err(io::Error::other("openssl made no random key")) }
 }
 
 /// The two secrets a new Freshbos gets with its first deploy.
@@ -233,25 +271,19 @@ pub struct Keys {
 
 impl Keys {
     pub fn new() -> io::Result<Keys> {
-        let random = |args: &[&str]| {
-            let out = Command::new("/usr/bin/openssl").arg("rand").args(args).output()?;
-            let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if out.status.success() && !text.is_empty() { Ok(text) } else { Err(io::Error::other("openssl made no random key")) }
-        };
         Ok(Keys { encryption: random(&["-base64", "32"])?, setup: random(&["-hex", "16"])? })
     }
 }
 
-/// The secrets on disk for `cf deploy`, readable only by this person, and deleted when dropped.
-struct SecretsFile(PathBuf);
+/// Secrets on disk for cf, readable only by this person, and deleted when dropped.
+pub struct SecretsFile(pub PathBuf);
 
 impl SecretsFile {
-    fn write(path: PathBuf, keys: &Keys) -> io::Result<SecretsFile> {
-        // Left behind only if the app was killed during a deploy.
+    pub fn write(path: PathBuf, json: &serde_json::Value) -> io::Result<SecretsFile> {
+        // Left behind only if the app was killed while cf read it.
         let _ = fs::remove_file(&path);
         let mut file = File::options().write(true).create_new(true).mode(0o600).open(&path)?;
         let secrets = SecretsFile(path);
-        let json = serde_json::json!({"SETTINGS_ENCRYPTION_KEY": keys.encryption, "SETUP_TOKEN": keys.setup});
         file.write_all(json.to_string().as_bytes())?;
         Ok(secrets)
     }
@@ -292,15 +324,7 @@ pub fn install(
         let _ = fs::remove_file(folder.join(".DS_Store"));
         run.step(Step::Clone, "git", &["clone", repo, "."])?;
     }
-    run.step(Step::Install, "pnpm", &["install"])?;
-    // Without the project's own copy, `pnpm exec cf` would run any other cf on this Mac.
-    if !folder.join("node_modules/.bin/cf").exists() {
-        return Err(failure(
-            "Freshbos didn't install completely",
-            "Cloudflare's tool, cf, is missing from the folder after installing. Try again.",
-            String::new(),
-        ));
-    }
+    run.install_tools()?;
     run.step(Step::SignIn, "pnpm", &["exec", "cf", "auth", "login"])?;
 
     // Deploying over a Freshbos that is already online would replace its encryption key, and its
@@ -325,7 +349,8 @@ pub fn install(
         return Err(f);
     }
 
-    let secrets = SecretsFile::write(log.with_file_name("first-deploy-secrets.json"), keys).map_err(broke)?;
+    let secrets = serde_json::json!({"SETTINGS_ENCRYPTION_KEY": keys.encryption, "SETUP_TOKEN": keys.setup});
+    let secrets = SecretsFile::write(log.with_file_name("first-deploy-secrets.json"), &secrets).map_err(broke)?;
     let output = run.step(Step::Deploy, "pnpm", &["run", "deploy", "--secrets-file", &secrets.0.to_string_lossy()])?;
     drop(secrets);
 
@@ -375,9 +400,9 @@ mod tests {
         static RUNS: AtomicUsize = AtomicUsize::new(0);
         let log = temp(&format!("run-{}.log", RUNS.fetch_add(1, Ordering::Relaxed)));
         let result = update(shell, folder, &log, |event| match event {
-            Event::Started(_) | Event::Online(_) => {}
             Event::Done(step) => seen.lock().unwrap().0.push(step),
             Event::Output(text) => seen.lock().unwrap().1 = text,
+            _ => {}
         });
         let (done, output) = seen.into_inner().unwrap();
         (done, output, result)
@@ -607,7 +632,7 @@ mod tests {
         assert_eq!((keys.encryption.len(), keys.setup.len()), (44, 32));
         assert_ne!(keys.setup, Keys::new().unwrap().setup);
         fs::create_dir_all(temp("private")).unwrap();
-        let file = SecretsFile::write(temp("private/secrets.json"), &keys).unwrap();
+        let file = SecretsFile::write(temp("private/secrets.json"), &serde_json::json!({})).unwrap();
         assert_eq!(fs::metadata(&file.0).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }
