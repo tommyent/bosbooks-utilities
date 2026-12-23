@@ -43,6 +43,8 @@ The app saves every record and uploaded file into a new folder there. If your Fr
 
 Keep the backup private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use **Settings → Backups → Restore from backup** in Freshbos with the `database.sql` file. Uploaded files go back [by hand](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md#backups).
 
+<p align="center"><img src="docs/images/backup.png" width="460" alt="A finished backup: four steps marked Done, then the folder it was saved in and a Show in Finder button"></p>
+
 ## If something stops
 
 The app says what went wrong and what to do. When the fix is a command, there is a **Copy** button for it, and the command works in Terminal without installing anything. To see everything the tools printed, turn on **Show what the commands print**.
