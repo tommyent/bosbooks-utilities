@@ -205,7 +205,7 @@ struct State {
     prefs: RefCell<Prefs>,
     update: RefCell<Option<Update>>,
     setup: RefCell<Option<Setup>>,
-    news: (Sender<News>, Receiver<News>),
+    news: RefCell<Option<Receiver<News>>>,
 }
 
 fn prefs_file() -> PathBuf {
@@ -219,6 +219,7 @@ impl State {
     }
 
     fn close(&self) {
+        self.news.take();
         self.window.set_stage(UpdateStage::Closed);
         self.setup.take();
         let _ = self.window.hide();
@@ -235,13 +236,28 @@ impl State {
         prefs.save(&prefs_file());
     }
 
+    /// A retry can be at the same stage when an older request finishes.
+    fn new_request(&self) -> Sender<News> {
+        let (send, receive) = channel();
+        self.news.replace(Some(receive));
+        send
+    }
+
     /// Runs `work` away from the window, which then hears the news.
     fn later(&self, work: impl FnOnce() -> News + Send + 'static) {
-        let (news, window) = (self.news.0.clone(), self.window.as_weak());
+        let (news, window) = (self.new_request(), self.window.as_weak());
         thread::spawn(move || {
-            let _ = news.send(work());
-            let _ = window.upgrade_in_event_loop(|window| window.invoke_news());
+            if news.send(work()).is_ok() {
+                let _ = window.upgrade_in_event_loop(|window| window.invoke_news());
+            }
         });
+    }
+
+    fn receive(&self) {
+        let news = self.news.borrow().as_ref().and_then(|rx| rx.try_recv().ok());
+        if let Some(news) = news {
+            self.hear(news);
+        }
     }
 
     /// The person asked. With an answer or an update already in the window, that comes to the front instead.
@@ -322,7 +338,7 @@ impl Updater {
             prefs: RefCell::new(Prefs::read(&prefs_file())),
             update: RefCell::new(None),
             setup: RefCell::new(None),
-            news: channel(),
+            news: RefCell::default(),
         });
         let on = |act: fn(&State)| {
             let state = Rc::downgrade(&state);
@@ -333,11 +349,7 @@ impl Updater {
             }
         };
         let window = &state.window;
-        window.on_news(on(|state| {
-            while let Ok(news) = state.news.1.try_recv() {
-                state.hear(news);
-            }
-        }));
+        window.on_news(on(State::receive));
         window.on_dismiss(on(State::close));
         window.on_automatic(on(|state| {
             state.remember(|prefs| prefs.automatic = Some(true));
@@ -391,6 +403,39 @@ mod tests {
     use ed25519_compact::{KeyPair, Seed};
 
     const SETUP: &[u8] = b"made-up setup";
+
+    #[test]
+    fn retry_ignores_a_cancelled_download() {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        use slint::platform::{Platform, PlatformError, WindowAdapter};
+        struct Headless;
+        impl Platform for Headless {
+            fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+                Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+            }
+        }
+        slint::platform::set_platform(Box::new(Headless)).unwrap();
+        let app = App::new().unwrap();
+        let state = State {
+            window: UpdateWindow::new().unwrap(),
+            app: app.as_weak(),
+            prefs: RefCell::default(),
+            update: RefCell::default(),
+            setup: RefCell::default(),
+            news: RefCell::default(),
+        };
+        state.show(UpdateStage::Downloading);
+        let old = state.new_request();
+        state.close();
+        state.show(UpdateStage::Downloading);
+        let retry = state.new_request();
+        let _ = old.send(News::Downloaded(Err("first download timed out".into())));
+        state.receive();
+        assert_eq!(state.window.get_stage(), UpdateStage::Downloading);
+        retry.send(News::Downloaded(Err("retry timed out".into()))).unwrap();
+        state.receive();
+        assert_eq!(state.window.get_stage(), UpdateStage::Failed);
+    }
 
     /// A key for these tests only: anyone can make it from this seed.
     fn pair() -> KeyPair {
