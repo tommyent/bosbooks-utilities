@@ -1,6 +1,8 @@
 //! Finds the person's tools and runs the project's own commands.
-use crate::failure::{Failure, conflict, diagnose, failure, in_folder, last_lines, missing};
+use crate::failure::{Failure, conflict, diagnose, failure, in_folder, last_lines};
 use std::fs::{self, File};
+use std::env;
+use std::ffi::OsStr;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
@@ -60,7 +62,7 @@ type Env = Vec<(String, String)>;
 
 /// A command in its own session: no terminal, so nothing can stop to ask a question the person
 /// can't see. cf then prints an error instead of prompting.
-fn detached(program: &str) -> Command {
+fn detached(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     command.stdin(Stdio::null());
     // SAFETY: setsid is async-signal-safe and touches no memory.
@@ -73,8 +75,8 @@ fn detached(program: &str) -> Command {
     command
 }
 
-/// The environment of the person's login shell. An app opened from Finder doesn't get it, and
-/// PATH there is what finds mise, Homebrew, nvm, Volta and pnpm.
+/// The environment of the person's login shell. An app opened from Finder doesn't get it, and it
+/// can hold what cf needs, such as CLOUDFLARE_ACCOUNT_ID or a proxy.
 fn shell_env(shell: &str) -> Env {
     const MARK: &str = "FRESHBOS-UPDATER-ENV\n";
     let child = detached(shell)
@@ -103,28 +105,20 @@ fn shell_env(shell: &str) -> Env {
         .collect()
 }
 
-/// `program` in the project folder with the person's environment. Rust looks `program` up in the
-/// PATH set here, not the app's own.
-fn tool(program: &str, folder: &Path, vars: &Env) -> Command {
-    let mut command = detached(program);
-    command.current_dir(folder).envs(vars.iter().cloned()).env("NO_COLOR", "1");
-    command
+/// The script that runs a command with the app's own Git, Node and pnpm (scripts/run-tool.sh).
+pub fn launcher() -> PathBuf {
+    if cfg!(debug_assertions) {
+        return Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/app/run");
+    }
+    let exe = env::current_exe().unwrap_or_default();
+    exe.ancestors().nth(2).unwrap_or(Path::new("/")).join("Resources/tools/run")
 }
 
-fn check_tools(folder: &Path, vars: &Env) -> Result<(), Failure> {
-    for name in ["git", "node", "pnpm"] {
-        match tool(name, folder, vars).arg("--version").output() {
-            Ok(out) if out.status.success() => {}
-            // Without Apple's command line tools, /usr/bin/git exists but only fails.
-            Ok(_) if name == "git" => return Err(missing(name)),
-            Ok(out) => {
-                let text = [out.stdout, out.stderr].concat();
-                return Err(diagnose(None, out.status.code(), &plain(&text), folder));
-            }
-            Err(_) => return Err(missing(name)),
-        }
-    }
-    Ok(())
+/// `program` in the project folder with the person's environment and the app's own tools.
+fn tool(program: &str, folder: &Path, vars: &Env) -> Command {
+    let mut command = detached(launcher());
+    command.arg(program).current_dir(folder).envs(vars.iter().cloned()).env("NO_COLOR", "1");
+    command
 }
 
 /// Output as text, without terminal color codes.
@@ -163,7 +157,6 @@ struct Run<'a> {
 impl<'a> Run<'a> {
     fn new(shell: &str, folder: &'a Path, log: &'a Path, on: &'a dyn Fn(Event)) -> Result<Self, Failure> {
         let vars = shell_env(shell);
-        check_tools(folder, &vars)?;
         if let Some(dir) = log.parent() {
             fs::create_dir_all(dir).map_err(broke)?;
         }
@@ -213,7 +206,7 @@ impl<'a> Run<'a> {
         {
             return Err(conflict(self.folder, &plain(&out.stdout)));
         }
-        Err(diagnose(Some(step), code, &output, self.folder))
+        Err(diagnose(step, code, &output, self.folder))
     }
 
     /// A question the app asks for itself, kept out of the shown output.
@@ -392,10 +385,7 @@ mod tests {
 
     /// Checks one failing stand-in: how many steps finished, the title, and part of the fix.
     fn fails(name: &str, steps_done: usize, title: &str, fix: &str) {
-        let folder = stand_in(name);
-        let fake = folder.join("shell");
-        let shell = if fake.exists() { fake.to_str().unwrap() } else { "/bin/zsh" };
-        let (done, _, result) = run(&folder, shell);
+        let (done, _, result) = run(&stand_in(name), "/bin/zsh");
         let failure = result.unwrap_err();
         assert_eq!((failure.title.as_str(), done.len()), (title, steps_done), "{failure:?}");
         let text = format!("{}\n{}\n{}", failure.message, failure.command, failure.lines);
@@ -408,21 +398,44 @@ mod tests {
         assert_eq!((done, result), (Step::UPDATE.to_vec(), Ok(())));
         assert!(output.contains("Updated to Freshbos") && output.contains("Deployed freshbos"), "{output}");
     }
-    #[test]
-    fn missing_git() {
-        fails("missing-git", 0, "Git is missing", "xcode-select --install");
+    /// A login shell like that of a Mac with no Git, Node or pnpm of its own, and no Git settings.
+    fn bare_shell(name: &str) -> PathBuf {
+        let home = temp(name);
+        fs::create_dir_all(&home).unwrap();
+        let shell = home.join("shell");
+        fs::write(&shell, format!("#!/bin/sh\nHOME='{}' PATH=/usr/bin:/bin exec /bin/sh -c \"$2\"\n", home.display())).unwrap();
+        fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
+        shell
+    }
+    fn printed(program: &str, args: &[&str], vars: &Env) -> String {
+        let out = tool(program, Path::new("/"), vars).args(args).output().unwrap();
+        String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
     }
     #[test]
-    fn missing_node() {
-        fails("missing-node", 0, "Node is missing", "nodejs.org");
+    fn brings_its_own_git_node_and_pnpm() {
+        let vars = shell_env(bare_shell("bare").to_str().unwrap());
+        for name in ["git", "node", "pnpm"] {
+            let found = printed("sh", &["-c", &format!("command -v {name}")], &vars);
+            assert!(found.contains("/tools/app/"), "{name} is {found:?}");
+        }
+        let (done, _, result) = run(&stand_in("works"), bare_shell("bare-works").to_str().unwrap());
+        assert_eq!((done, result), (Step::UPDATE.to_vec(), Ok(())));
     }
     #[test]
-    fn missing_pnpm() {
-        fails("missing-pnpm", 0, "pnpm is missing", "get.pnpm.io/install.sh");
+    fn git_has_a_name_to_commit_with_unless_the_person_set_one() {
+        let shell = bare_shell("name");
+        let vars = shell_env(shell.to_str().unwrap());
+        assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "freshbos-updater@localhost");
+        fs::write(shell.with_file_name(".gitconfig"), "[user]\n\temail = me@example.com\n").unwrap();
+        assert_eq!(printed("git", &["config", "user.email"], &vars).trim(), "me@example.com");
     }
     #[test]
-    fn old_pnpm() {
-        fails("old-pnpm", 0, "pnpm is too old", "pnpm self-update");
+    fn a_pasted_command_works_without_the_persons_own_tools() {
+        let folder = temp("pasted/it's here");
+        fs::create_dir_all(&folder).unwrap();
+        let command = in_folder(&folder, "pnpm --version");
+        let out = Command::new("/bin/sh").args(["-c", &command]).env_clear().env("PATH", "/usr/bin:/bin").output().unwrap();
+        assert!(out.status.success(), "{command}: {out:?}");
     }
     #[test]
     fn uncommitted_changes() {

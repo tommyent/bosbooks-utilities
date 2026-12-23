@@ -1,5 +1,5 @@
 //! Turns what a command printed into a plain message and its fix.
-use crate::run::Step;
+use crate::run::{Step, launcher};
 use std::path::Path;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -16,34 +16,15 @@ pub fn failure(title: &str, message: &str, command: String) -> Failure {
     Failure { title: title.into(), message: message.into(), command, lines: String::new() }
 }
 
-/// `command` as it can be pasted into a new Terminal window.
+/// `command` as it can be pasted into a new Terminal window, on a Mac without Git, Node or pnpm.
 pub fn in_folder(folder: &Path, command: &str) -> String {
-    format!("cd '{}' && {command}", folder.display().to_string().replace('\'', r"'\''"))
+    let quoted = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', r"'\''"));
+    format!("cd {} && {} {command}", quoted(folder), quoted(&launcher()))
 }
 
 pub fn last_lines(output: &str) -> String {
     let lines: Vec<&str> = output.lines().filter(|l| !l.trim().is_empty()).collect();
     lines[lines.len().saturating_sub(10)..].join("\n")
-}
-
-pub fn missing(tool: &str) -> Failure {
-    match tool {
-        "git" => failure(
-            "Git is missing",
-            "Freshbos uses Git to download updates. Paste this into Terminal, follow the window that opens, then try again.",
-            "xcode-select --install".into(),
-        ),
-        "node" => failure(
-            "Node is missing",
-            "Freshbos needs Node to run its update. Download the version marked LTS from nodejs.org, install it, then try again.",
-            String::new(),
-        ),
-        _ => failure(
-            "pnpm is missing",
-            "Freshbos uses pnpm to install its parts. Paste this into Terminal, wait for it to finish, then try again.",
-            "curl -fsSL https://get.pnpm.io/install.sh | sh -".into(),
-        ),
-    }
 }
 
 fn sign_in(folder: &Path) -> Failure {
@@ -65,19 +46,10 @@ pub fn conflict(folder: &Path, files: &str) -> Failure {
     f
 }
 
-/// `step` is None while the tools are being checked, before the first step.
-pub fn diagnose(step: Option<Step>, code: Option<i32>, output: &str, folder: &Path) -> Failure {
+pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> Failure {
     let text = output.to_lowercase();
     let has = |needle: &str| text.contains(needle);
 
-    // wesbos/freshbos#148
-    if has("failed to switch pnpm") {
-        return failure(
-            "pnpm is too old",
-            "Your pnpm is too old to start the version Freshbos uses. Paste this into Terminal to update it, then try again.",
-            "pnpm self-update".into(),
-        );
-    }
     // The wording people report (wesbos/freshbos#1178); Cloudflare doesn't document it.
     if has("free tier") && (has("rows written") || has("rows read")) {
         return failure(
@@ -86,7 +58,7 @@ pub fn diagnose(step: Option<Step>, code: Option<i32>, output: &str, folder: &Pa
             String::new(),
         );
     }
-    if step == Some(Step::Update) {
+    if step == Step::Update {
         if code == Some(2) {
             let files: Vec<&str> = output
                 .lines()
@@ -104,7 +76,7 @@ pub fn diagnose(step: Option<Step>, code: Option<i32>, output: &str, folder: &Pa
             );
         }
     }
-    if step == Some(Step::Clone) {
+    if step == Step::Clone {
         let mut f = failure(
             "Freshbos couldn't be downloaded",
             "Check your internet connection, then try again. If it stops again, these last lines say why.",
@@ -113,12 +85,12 @@ pub fn diagnose(step: Option<Step>, code: Option<i32>, output: &str, folder: &Pa
         f.lines = last_lines(output);
         return f;
     }
-    if step == Some(Step::SignIn) {
+    if step == Step::SignIn {
         let mut f = sign_in(folder);
         f.lines = last_lines(output);
         return f;
     }
-    if step == Some(Step::Deploy) {
+    if step == Step::Deploy {
         // docs/deploy-cloudflare.md in Freshbos describes both of these.
         if has("10085") || (has("r2 bucket") && has("not found")) {
             return failure(
@@ -160,7 +132,7 @@ pub fn diagnose(step: Option<Step>, code: Option<i32>, output: &str, folder: &Pa
         f.lines = last_lines(output);
         return f;
     }
-    let place = step.map_or("checking your tools", |s| s.command_line());
+    let place = step.command_line();
     let mut f = failure(
         "Something went wrong",
         &format!("It stopped at “{place}”. The app doesn't recognise this problem. These are the last lines it printed:"),
@@ -178,12 +150,13 @@ mod tests {
     fn a_network_problem_is_not_a_missing_sign_in() {
         // cf 1.1.0's text when its sign-in server can't be reached.
         let text = "Your auth token has expired and could not be refreshed because the Cloudflare auth server could not be reached.";
-        let f = diagnose(Some(Step::Deploy), Some(1), text, Path::new("/x"));
+        let f = diagnose(Step::Deploy, Some(1), text, Path::new("/x"));
         assert_eq!(f.title, "The deploy didn't finish");
     }
 
     #[test]
     fn commands_survive_spaces_and_quotes_in_the_folder() {
-        assert_eq!(in_folder(Path::new("/a b/it's"), "git stash"), r"cd '/a b/it'\''s' && git stash");
+        let command = in_folder(Path::new("/a b/it's"), "git stash");
+        assert!(command.starts_with(r"cd '/a b/it'\''s' && '/") && command.ends_with("/run' git stash"), "{command}");
     }
 }

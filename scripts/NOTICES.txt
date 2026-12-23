@@ -1,0 +1,9 @@
+Freshbos Updater includes these programs, unchanged. Each keeps its own licence.
+
+Git 2.56.1, GNU General Public License version 2
+  Built by https://github.com/desktop/dugite-native (release v2.56.1-1), left out: Git LFS and Git Credential Manager
+  Source: https://github.com/git/git/tree/v2.56.1
+Node.js 26.15.1, MIT and others: see node/LICENSE
+  Source: https://github.com/nodejs/node/tree/v26.15.1
+pnpm 12.29.0, MIT
+  Source: https://github.com/pnpm/pnpm/tree/v12.29.0

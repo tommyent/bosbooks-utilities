@@ -88,6 +88,8 @@ export component App inherits Window {
 
     in property <string> folder;
     in property <string> folder-problem;
+    // A command that helps with it, or empty.
+    in property <string> folder-command;
     in property <[StepState]> steps;
     in property <bool> running;
     in property <bool> finished;
@@ -163,6 +165,7 @@ export component App inherits Window {
                 color: #d43c32;
                 wrap: word-wrap;
             }
+            if root.folder-command != "": CopyRow { text: root.folder-command; copy => { root.copy(self.text); } }
 
             if root.installing && !root.online: Text {
                 text: "This downloads Freshbos from " + root.repo + " and puts it online in your Cloudflare account.";

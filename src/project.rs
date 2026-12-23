@@ -2,6 +2,9 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
+/// A copy downloaded as a ZIP. The app shows a command under this one that gets a copy with history.
+pub const NO_HISTORY: &str = "That copy of Freshbos has no Git history, so it can't be updated. That happens when it's downloaded as a ZIP. If this Freshbos isn't online yet, use File → Install Freshbos… instead. If it is, paste this into Terminal to get a new copy, then choose the new “freshbos” folder in your home folder.";
+
 /// Err holds the sentence to show the person.
 pub fn check(folder: &Path) -> Result<(), String> {
     let text = fs::read_to_string(folder.join("package.json")).map_err(|e| {
@@ -26,7 +29,7 @@ pub fn check(folder: &Path) -> Result<(), String> {
     // The update script works on the whole Git project a folder is in. For a copy without its own
     // history that is none, or some other project of the person's.
     if !folder.join(".git").exists() {
-        return Err("That copy of Freshbos has no Git history, so it can't be updated. That happens when it's downloaded as a ZIP. If this Freshbos is already online, get a new copy with “git clone https://github.com/wesbos/freshbos.git” and choose that folder. If it isn't, use File → Install Freshbos… instead.".into());
+        return Err(NO_HISTORY.into());
     }
     Ok(())
 }
@@ -89,7 +92,7 @@ mod tests {
     fn accepts_freshbos_and_says_why_other_folders_are_refused() {
         assert_eq!(check(&copy_of("works", true)), Ok(()));
         assert!(check(&stand_in("not-freshbos")).unwrap_err().contains("“my-other-site”"));
-        assert!(check(&stand_in("missing-pnpm/bin")).unwrap_err().contains("no package.json"));
+        assert!(check(&stand_in("")).unwrap_err().contains("no package.json"));
 
         let old = env::temp_dir().join(format!("freshbos-updater-tests/{}/old", std::process::id()));
         fs::create_dir_all(&old).unwrap();
@@ -106,7 +109,7 @@ mod tests {
         assert!(check_install(&stand_in("install-works"), false).unwrap_err().contains("isn't empty"));
         assert_eq!(check_install(&copy_of("install-works", true), true), Ok(()));
         assert!(check_install(&stand_in("not-freshbos"), true).is_err());
-        assert!(check_install(&stand_in("missing-pnpm/bin"), false).unwrap_err().contains("isn't empty"));
+        assert!(check_install(&stand_in(""), false).unwrap_err().contains("isn't empty"));
     }
 
     #[test]

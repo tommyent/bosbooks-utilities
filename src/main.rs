@@ -24,10 +24,20 @@ fn reset(app: &App) {
     app.set_steps(Rc::new(VecModel::from(vec![StepState::Waiting; names.len()])).into());
     app.set_step_names(ModelRc::new(VecModel::from(names)));
     app.set_folder_problem("".into());
+    app.set_folder_command("".into());
     app.set_failure(FailureText::default());
     app.set_finished(false);
     app.set_online(false);
     app.set_output("".into());
+}
+
+/// Says why a folder can't be used, with a command that helps if there is one.
+fn refuse(app: &App, why: &str) {
+    app.set_folder_problem(why.into());
+    let home = std::env::var_os("HOME").unwrap_or_default();
+    let clone = format!("git clone {} freshbos", app.get_repo());
+    let command = if why == project::NO_HISTORY { failure::in_folder(Path::new(&home), &clone) } else { String::new() };
+    app.set_folder_command(command.into());
 }
 
 /// Accepts the folder or says why not. A refused folder leaves the current one in place.
@@ -41,7 +51,7 @@ fn use_folder(app: &App, folder: &Path) {
             app.set_folder(folder.display().to_string().into());
             reset(app);
         }
-        Err(why) => app.set_folder_problem(why.into()),
+        Err(why) => refuse(app, &why),
     }
 }
 
@@ -58,7 +68,7 @@ fn use_new_folder(app: &App, folder: &Path) {
             app.set_address("".into());
             reset(app);
         }
-        Err(why) => app.set_folder_problem(why.into()),
+        Err(why) => refuse(app, &why),
     }
 }
 
@@ -88,7 +98,7 @@ fn start(app: &App) {
     // The folder may have been moved or changed since it was picked.
     let downloaded = installing && app.get_steps().row_data(0) == Some(StepState::Done);
     if let Err(why) = if installing { project::check_install(&folder, downloaded) } else { project::check(&folder) } {
-        app.set_folder_problem(why.into());
+        refuse(app, &why);
         return;
     }
     reset(app);
