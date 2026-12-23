@@ -14,7 +14,7 @@ There is nothing else to set up. The app brings the tools Freshbos needs (Git, N
 
 You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). If yours is new, first turn on R2, Cloudflare's file storage, under **Storage & databases → R2**. Cloudflare asks for a card there, and Freshbos's guide explains [what is free](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md).
 
-1. Open Freshbos Utilities and press **Install…**.
+1. Open Freshbos Utilities and press **Install…**. If the app already shows a Freshbos folder, choose **File → Install Freshbos…** instead.
 2. Pick an empty folder and press **Install Freshbos**.
 3. If a Cloudflare page opens in your browser, approve the sign-in there.
 4. When the app says Freshbos is online, save the setup code and the encryption key in your password manager. The app doesn't keep them.
@@ -35,7 +35,7 @@ The app gets the latest Freshbos release, installs what it needs and puts it onl
 
 ## Back up Freshbos
 
-1. Press **Back Up…**.
+1. If the app shows **Welcome**, press **Choose…** and pick your Freshbos folder. Then press **Back Up…**.
 2. Enter your Freshbos address if the app doesn't know it yet.
 3. Press **Choose Where to Save…** and pick a folder.
 
