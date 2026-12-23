@@ -1,4 +1,4 @@
-Freshbos Updater includes these programs, unchanged. Each keeps its own licence.
+Freshbos Updater includes these programs. Only their code signatures were replaced. Each keeps its own licence.
 
 Git 2.56.1, GNU General Public License version 2
   Built by https://github.com/desktop/dugite-native (release v2.56.1-1), left out: Git LFS and Git Credential Manager

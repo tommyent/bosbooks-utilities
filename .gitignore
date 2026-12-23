@@ -3,3 +3,4 @@
 /tools
 node_modules
 pnpm-lock.yaml
+/.build
