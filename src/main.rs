@@ -16,6 +16,7 @@ use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString,
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::thread;
+use std::time::Duration;
 
 #[cfg(target_os = "macos")]
 use sparkle::Updater;
@@ -287,12 +288,17 @@ fn main() -> Result<(), slint::PlatformError> {
             CloseRequestResponse::HideWindow
         }
     });
-    if let Some(updater) = Updater::start(&app).map(Rc::new) {
+    let weak = app.as_weak();
+    // Once the main window is up, so that a question about updates opens in front of it.
+    slint::Timer::single_shot(Duration::from_secs(1), move || {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(updater) = Updater::start(&app).map(Rc::new) else { return };
         app.set_updatable(true);
+        updater.busy(app.get_busy());
         let checking = updater.clone();
         app.on_check_for_updates(move || checking.check());
         app.on_busy_changed(move |busy| updater.busy(busy));
-    }
+    });
     app.run()
 }
 

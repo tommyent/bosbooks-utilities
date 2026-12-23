@@ -221,7 +221,7 @@ impl State {
     }
 
     fn fail(&self, what: &str, why: &str) {
-        self.window.set_problem(format!("Freshbos Utilities couldn't {what}: {why}").into());
+        self.window.set_problem(format!("Freshbos Utilities couldn't {what}: {why}.").into());
         self.show(UpdateStage::Failed);
     }
 
