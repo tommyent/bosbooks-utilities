@@ -139,7 +139,7 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
         return Err(failure(
             "This Freshbos already has a backup code",
             "It may belong to a scheduled backup, so the app left it alone and made no backup. To make one with that code, paste this into Terminal with the code in place of CODE. The backup goes into the backups folder in your Freshbos folder.",
-            in_folder(folder, &format!("env {CODE}=CODE pnpm run backup --url {site}")),
+            in_folder(folder, &format!("env FRESHBOS_BUSINESS= {CODE}=CODE pnpm run backup --url {site}")),
         ));
     }
     fs::write(&note, folder.as_os_str().as_encoded_bytes()).map_err(broke)?;
@@ -147,6 +147,8 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
     let result = add_code(&run, site, &code).and_then(|()| {
         on(Event::Done(Step::Allow));
         run.vars.push((CODE.into(), code));
+        // The app promises the first business even when the login shell selects another.
+        run.vars.push(("FRESHBOS_BUSINESS".into(), String::new()));
         let output = run.step(Step::Save, "pnpm", &["run", "backup", "--url", site, "--dest", &into.to_string_lossy()])?;
         on(Event::Saved(saved_in(&output).unwrap_or(into.into())));
         Ok(())
@@ -269,6 +271,7 @@ mod tests {
         fs::write(folder.join("secret.json"), "theirs").unwrap();
         let f = back_up(&folder, &site).result.unwrap_err();
         assert_eq!(f.title, "This Freshbos already has a backup code");
+        assert!(f.command.contains("FRESHBOS_BUSINESS= "));
         assert_eq!(fs::read_to_string(folder.join("secret.json")).unwrap(), "theirs");
     }
 
