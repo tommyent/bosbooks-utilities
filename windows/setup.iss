@@ -1,5 +1,5 @@
 ; Builds Freshbos-Utilities-Windows-<version>-Setup.exe, installed for the current user without an administrator.
-; windows\build.ps1 runs it. Needs Inno Setup 6.7 or later.
+; windows\build.ps1 runs it. Needs Inno Setup 6.7.x.
 #define AppVersion ReadIni(SourcePath + "..\Cargo.toml", "package", "version")
 #if AppVersion == ""
   #error No version under [package] in ..\Cargo.toml
