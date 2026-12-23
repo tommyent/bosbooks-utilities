@@ -116,6 +116,7 @@ pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> F
         // expired, but is a network problem that signing in again doesn't fix.
         let signed_out = [
             "no credentials were found",
+            "no authentication token found",
             "your auth token has expired",
             "necessary to set a cloudflare_api_token",
             "could not refresh your stored oauth token",
@@ -152,6 +153,14 @@ mod tests {
         let text = "Your auth token has expired and could not be refreshed because the Cloudflare auth server could not be reached.";
         let f = diagnose(Step::Deploy, Some(1), text, Path::new("/x"));
         assert_eq!(f.title, "The deploy didn't finish");
+    }
+
+    #[test]
+    fn a_mac_that_never_signed_in_is_asked_to() {
+        // What cf 1.1.0 printed on a Mac without a Cloudflare sign-in.
+        let text = "┌ Error\n│ No authentication token found.\n│\n│ Please set one of the following:\n│   1. Set the CLOUDFLARE_API_TOKEN environment variable\n│   2. Run 'cf auth login' to authenticate via OAuth\n└";
+        let f = diagnose(Step::Deploy, Some(1), text, Path::new("/x"));
+        assert_eq!(f.title, "You need to sign in to Cloudflare");
     }
 
     #[test]
