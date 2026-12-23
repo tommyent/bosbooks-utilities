@@ -1,0 +1,70 @@
+<img src="docs/images/icon.png" width="96" alt="Freshbos Updater's icon: three white bars on teal, with a mint download badge">
+
+# Freshbos Updater
+
+A Mac app that installs [Freshbos](https://github.com/wesbos/freshbos) in your own Cloudflare account and keeps it up to date, without a terminal.
+
+<p align="center"><img src="docs/images/install.png" width="460" alt="The app ready to install: the folder Freshbos goes into, where it is downloaded from, an Install button and five steps"></p>
+
+**[Download for Mac](https://github.com/tommyent/freshbos-updater/releases/latest)**: macOS 13.5 or later, Apple silicon.
+
+There is nothing else to set up. The app brings the tools Freshbos needs (Git, Node.js and pnpm) and leaves any copies already on your Mac alone.
+
+## Install Freshbos
+
+You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). If yours is new, first turn on R2, Cloudflare's file storage, under **Storage & databases → R2**. Cloudflare asks for a card there, and Freshbos's guide explains [what is free](https://github.com/wesbos/freshbos/blob/main/docs/deploy-cloudflare.md).
+
+1. Open Freshbos Updater and choose **Install Freshbos…**.
+2. Pick an empty folder and press **Install**.
+3. If a Cloudflare page opens in your browser, approve the sign-in there.
+4. When the app says Freshbos is online, save the setup code and the encryption key in your password manager. The app doesn't keep them.
+5. Open the address it shows and enter the setup code to finish.
+
+<p align="center"><img src="docs/images/online.png" width="460" alt="A finished install: five steps marked Done, then the new address, setup code and encryption key, each with a Copy button"></p>
+
+## Update Freshbos
+
+1. Choose the folder Freshbos is in. The app remembers it for next time.
+2. Press **Update**.
+
+The app gets the latest Freshbos release, installs what it needs and puts it online. If you changed Freshbos's code yourself, your changes are kept. When you and Freshbos changed the same files, the app stops before putting anything online and lists them.
+
+<p align="center"><img src="docs/images/update.png" width="460" alt="A finished update: three steps marked Done and the words Freshbos is updated and online"></p>
+
+**Used the Deploy to Cloudflare button?** Your copy lives on GitHub, so update it from [the banner in Freshbos](https://github.com/wesbos/freshbos/blob/main/docs/updating.md) instead.
+
+## If something stops
+
+The app says what went wrong and what to do. When the fix is a command, there is a **Copy** button for it, and the command works in Terminal without installing anything. To see everything the tools printed, turn on **Show what the commands print**.
+
+## What it connects to
+
+Freshbos Updater downloads Freshbos from its GitHub repository and packages from the npm registry, and signs in to Cloudflare with Cloudflare's own command-line tool. It has no server or analytics of its own.
+
+It keeps the folder you chose and the output of the last run in `~/Library/Application Support/com.tommyent.freshbos-updater`.
+
+## Install the app
+
+1. Download the disk image (`.dmg`) from [Releases](https://github.com/tommyent/freshbos-updater/releases/latest).
+2. Open it and drag Freshbos Updater to Applications.
+3. Open it from Applications. When macOS asks whether to open an app downloaded from the internet, choose **Open**.
+
+To update the app itself, download the latest disk image and replace the copy in Applications.
+
+## Build from source
+
+You need [Rust](https://rustup.rs) and Xcode.
+
+```sh
+git clone https://github.com/tommyent/freshbos-updater.git && cd freshbos-updater
+scripts/bundle.sh      # downloads the tools, then builds dist/Freshbos Updater.app
+cargo test
+```
+
+[test-projects](test-projects/README.md) has stand-ins for trying Install and Update without touching a Cloudflare account.
+
+## License
+
+[MIT](LICENSE). This is an independent app and not part of the Freshbos project.
+
+The app includes Git (GPL 2.0), Node.js and pnpm, listed in [NOTICES.txt](scripts/NOTICES.txt) with their licenses and sources. Each release has Git's source code beside the download. The window is made with [Slint](https://slint.dev).

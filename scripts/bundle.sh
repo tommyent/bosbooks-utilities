@@ -13,6 +13,8 @@ mkdir -p "$app/MacOS" "$app/Resources/tools"
 rsync -a --delete tools/app/ "$app/Resources/tools/"
 # Node's own signature allows debuggers to attach, which Apple doesn't notarize.
 codesign --force --sign - --options runtime --entitlements scripts/Node.entitlements "$app/Resources/tools/node/bin/node"
+cp LICENSE "$app/Resources/LICENSE.txt"
+python3 -I scripts/libraries.py > "$app/Resources/LIBRARIES.txt"
 cp scripts/Info.plist "$app/Info.plist"
 # Absolute paths: actool can resolve a relative one against another folder.
 icon=$(mktemp -d)
