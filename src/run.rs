@@ -538,7 +538,7 @@ mod tests {
         }
         fs::write(folder.join("a.txt"), "1\r\n2\r\n").unwrap();
         let vars = Env::new();
-        let script = "git init -q . && git add . && git commit -qm 1";
+        let script = "git init -q . && git config core.autocrlf true && git add . && git commit -qm 1";
         assert!(tool("sh", &folder, &vars).args(["-c", script]).status().unwrap().success());
         let status = || {
             let out = tool("git", &folder, &vars).args(["status", "--porcelain", "--untracked-files=no"]).output().unwrap();
