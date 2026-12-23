@@ -241,7 +241,7 @@ export component App inherits Window {
                     spacing: 8px;
                     Text { text: "Your backup is saved"; font-weight: 700; font-size: 15px; }
                     Text { text: root.saved; wrap: char-wrap; opacity: 0.75; }
-                    Text { text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put it back, use Settings → Backups in Freshbos."; wrap: word-wrap; }
+                    Text { text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use Settings → Backups in Freshbos."; wrap: word-wrap; }
                     HorizontalLayout {
                         alignment: end;
                         Button { text: "Show in Finder"; clicked => { root.show-in-finder(root.saved); } }
