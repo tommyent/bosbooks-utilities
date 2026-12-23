@@ -4,7 +4,7 @@
 
 A Mac app that installs [Freshbos](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal.
 
-<p align="center"><img src="docs/images/install.png" width="460" alt="The app ready to install: where Freshbos is downloaded from, the folder it goes into, five steps and an Install Freshbos button"></p>
+<p align="center"><img src="docs/images/start.png" width="460" alt="The first screen: Install Freshbos with an Install button, and Already have Freshbos? with a Choose button"></p>
 
 **[Download for Mac](https://github.com/tommyent/freshbos-utilities/releases/latest)**: macOS 13.5 or later, Apple silicon.
 
@@ -19,6 +19,8 @@ You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). If yours i
 3. If a Cloudflare page opens in your browser, approve the sign-in there.
 4. When the app says Freshbos is online, save the setup code and the encryption key in your password manager. The app doesn't keep them.
 5. Open the address it shows and enter the setup code to finish.
+
+<p align="center"><img src="docs/images/install.png" width="460" alt="The app ready to install: where Freshbos is downloaded from, the folder it goes into, five steps and an Install Freshbos button"></p>
 
 <p align="center"><img src="docs/images/online.png" width="460" alt="A finished install: the new address, and the hidden setup code and encryption key, each with a Copy button"></p>
 
