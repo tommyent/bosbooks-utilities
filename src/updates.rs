@@ -290,6 +290,8 @@ impl State {
 
     /// The person asked. With an answer or an update already in the window, that comes to the front instead.
     fn ask(&self) {
+        // Showing a window that's open already leaves it behind the others.
+        let _ = self.window.hide();
         match self.window.get_stage() {
             UpdateStage::Closed | UpdateStage::Current | UpdateStage::Failed => self.check(true),
             stage => self.show(stage),
