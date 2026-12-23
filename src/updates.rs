@@ -12,11 +12,11 @@ use std::cell::RefCell;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const FEED: &str = "https://tommyent.github.io/freshbos-utilities/windows-update.json";
@@ -101,19 +101,39 @@ fn curl(url: &str, limit: u64) -> Command {
     command
 }
 
-fn run(mut command: Command) -> Result<Vec<u8>, String> {
-    let out = command.output().map_err(|e| format!("the download couldn't start: {e}"))?;
-    if out.status.success() {
-        return Ok(out.stdout);
+fn run(mut command: Command, cancel: Receiver<()>) -> Result<Vec<u8>, String> {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("the download couldn't start: {e}"))?;
+    // Drain both pipes while waiting so a full pipe can't stall curl.
+    let mut stdout = child.stdout.take().expect("stdout is piped");
+    let mut stderr = child.stderr.take().expect("stderr is piped");
+    let (mut body, mut error) = (Vec::new(), Vec::new());
+    let status = thread::scope(|scope| {
+        let output = scope.spawn(|| stdout.read_to_end(&mut body));
+        let errors = scope.spawn(|| stderr.read_to_end(&mut error));
+        while child.try_wait()?.is_none() {
+            if cancel.recv_timeout(Duration::from_millis(100)) != Err(RecvTimeoutError::Timeout) {
+                let _ = child.kill();
+                break;
+            }
+        }
+        let status = child.wait()?;
+        output.join().unwrap()?;
+        errors.join().unwrap()?;
+        Ok::<_, std::io::Error>(status)
+    })
+    .map_err(|e| format!("the download failed: {e}"))?;
+    if status.success() {
+        return Ok(body);
     }
-    Err(format!(
-        "the download failed. Check your internet connection. ({})",
-        String::from_utf8_lossy(&out.stderr).trim()
-    ))
+    Err(format!("the download failed. Check your internet connection. ({})", String::from_utf8_lossy(&error).trim()))
 }
 
-fn check() -> Result<Option<Update>, String> {
-    read_feed(&run(curl(FEED, MAX_FEED))?, &KEY, VERSION)
+fn check(cancel: Receiver<()>) -> Result<Option<Update>, String> {
+    read_feed(&run(curl(FEED, MAX_FEED), cancel)?, &KEY, VERSION)
 }
 
 /// Where Setup files are downloaded: under %LOCALAPPDATA%, which only this person and an administrator can write.
@@ -146,14 +166,14 @@ fn hold(path: PathBuf, update: &Update, key: &[u8; 32]) -> Result<Setup, String>
     Ok(Setup { path, _held: held })
 }
 
-fn download(update: &Update) -> Result<Setup, String> {
+fn download(update: &Update, cancel: Receiver<()>) -> Result<Setup, String> {
     fs::create_dir_all(folder()).map_err(|e| format!("the download can't be saved: {e}"))?;
     // A name of its own: a download that was cancelled may still be writing to the last one.
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
     let path = folder().join(format!("Setup-{}-{now}.exe", update.version));
     let mut command = curl(&update.url, update.size);
     command.arg("-o").arg(&path);
-    run(command)?;
+    run(command, cancel)?;
     hold(path, update, &KEY)
 }
 
@@ -199,13 +219,19 @@ enum News {
 
 pub struct Updater(Rc<State>);
 
+struct Request {
+    news: Receiver<News>,
+    // Dropping this on Cancel or a new request wakes the worker to stop curl.
+    _cancel: Sender<()>,
+}
+
 struct State {
     window: UpdateWindow,
     app: Weak<App>,
     prefs: RefCell<Prefs>,
     update: RefCell<Option<Update>>,
     setup: RefCell<Option<Setup>>,
-    news: RefCell<Option<Receiver<News>>>,
+    request: RefCell<Option<Request>>,
 }
 
 fn prefs_file() -> PathBuf {
@@ -219,7 +245,7 @@ impl State {
     }
 
     fn close(&self) {
-        self.news.take();
+        self.request.take();
         self.window.set_stage(UpdateStage::Closed);
         self.setup.take();
         let _ = self.window.hide();
@@ -237,24 +263,26 @@ impl State {
     }
 
     /// A retry can be at the same stage when an older request finishes.
-    fn new_request(&self) -> Sender<News> {
+    fn new_request(&self) -> (Sender<News>, Receiver<()>) {
         let (send, receive) = channel();
-        self.news.replace(Some(receive));
-        send
+        let (cancel, cancelled) = channel();
+        self.request.replace(Some(Request { news: receive, _cancel: cancel }));
+        (send, cancelled)
     }
 
     /// Runs `work` away from the window, which then hears the news.
-    fn later(&self, work: impl FnOnce() -> News + Send + 'static) {
-        let (news, window) = (self.new_request(), self.window.as_weak());
+    fn later(&self, work: impl FnOnce(Receiver<()>) -> News + Send + 'static) {
+        let (news, cancel) = self.new_request();
+        let window = self.window.as_weak();
         thread::spawn(move || {
-            if news.send(work()).is_ok() {
+            if news.send(work(cancel)).is_ok() {
                 let _ = window.upgrade_in_event_loop(|window| window.invoke_news());
             }
         });
     }
 
     fn receive(&self) {
-        let news = self.news.borrow().as_ref().and_then(|rx| rx.try_recv().ok());
+        let news = self.request.borrow().as_ref().and_then(|r| r.news.try_recv().ok());
         if let Some(news) = news {
             self.hear(news);
         }
@@ -272,7 +300,7 @@ impl State {
         if asked {
             self.show(UpdateStage::Checking);
         }
-        self.later(move || News::Checked { asked, result: check() });
+        self.later(move |cancel| News::Checked { asked, result: check(cancel) });
     }
 
     /// An answer counts only while what asked for it is still there: closing the window cancels.
@@ -338,7 +366,7 @@ impl Updater {
             prefs: RefCell::new(Prefs::read(&prefs_file())),
             update: RefCell::new(None),
             setup: RefCell::new(None),
-            news: RefCell::default(),
+            request: RefCell::default(),
         });
         let on = |act: fn(&State)| {
             let state = Rc::downgrade(&state);
@@ -370,7 +398,7 @@ impl Updater {
                 return;
             };
             state.show(UpdateStage::Downloading);
-            state.later(move || News::Downloaded(download(&update)));
+            state.later(move |cancel| News::Downloaded(download(&update, cancel)));
         }));
         window.on_install(on(State::install));
         let close = on(State::close);
@@ -405,6 +433,18 @@ mod tests {
     const SETUP: &[u8] = b"made-up setup";
 
     #[test]
+    fn curl_returns_output_or_reports_the_error() {
+        let execute = |option: &str| {
+            let (_keep, cancel) = channel();
+            let mut command = detached(CURL[0]);
+            command.args(&CURL[1..]).arg(option);
+            run(command, cancel)
+        };
+        assert!(execute("--version").unwrap().starts_with(b"curl "));
+        assert!(execute("--unknown-option").unwrap_err().contains("--unknown-option"));
+    }
+
+    #[test]
     fn retry_ignores_a_cancelled_download() {
         use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
         use slint::platform::{Platform, PlatformError, WindowAdapter};
@@ -422,19 +462,33 @@ mod tests {
             prefs: RefCell::default(),
             update: RefCell::default(),
             setup: RefCell::default(),
-            news: RefCell::default(),
+            request: RefCell::default(),
         };
         state.show(UpdateStage::Downloading);
-        let old = state.new_request();
+        let (old, _) = state.new_request();
         state.close();
         state.show(UpdateStage::Downloading);
-        let retry = state.new_request();
+        let (retry, _) = state.new_request();
         let _ = old.send(News::Downloaded(Err("first download timed out".into())));
         state.receive();
         assert_eq!(state.window.get_stage(), UpdateStage::Downloading);
         retry.send(News::Downloaded(Err("retry timed out".into()))).unwrap();
         state.receive();
         assert_eq!(state.window.get_stage(), UpdateStage::Failed);
+
+        #[cfg(target_os = "macos")]
+        {
+            let (tx, rx) = channel();
+            state.show(UpdateStage::Downloading);
+            state.later(move |cancel| {
+                let mut command = detached("/bin/sleep");
+                command.arg("1");
+                tx.send(run(command, cancel)).unwrap();
+                News::Downloaded(Err("finished".into()))
+            });
+            state.close();
+            assert!(rx.recv().unwrap().is_err(), "Cancel let the transfer run to completion");
+        }
     }
 
     /// A key for these tests only: anyone can make it from this seed.
