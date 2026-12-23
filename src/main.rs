@@ -292,11 +292,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // Once the main window is up, so that a question about updates opens in front of it.
     slint::Timer::single_shot(Duration::from_secs(1), move || {
         let Some(app) = weak.upgrade() else { return };
-        let Some(updater) = Updater::start(&app).map(Rc::new) else { return };
-        app.set_updatable(true);
+        let Some(updater) = Updater::start(&app) else { return };
         updater.busy(app.get_busy());
-        let checking = updater.clone();
-        app.on_check_for_updates(move || checking.check());
         app.on_busy_changed(move |busy| updater.busy(busy));
     });
     app.run()

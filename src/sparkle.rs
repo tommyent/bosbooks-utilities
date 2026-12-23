@@ -4,8 +4,8 @@ use crate::App;
 use block2::{Block, RcBlock};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, NSObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_foundation::NSBundle;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send, sel};
+use objc2_foundation::{NSBundle, NSString};
 use slint::{ComponentHandle, Weak};
 use std::cell::RefCell;
 
@@ -28,15 +28,39 @@ define_class!(
             let busy = self.ivars().app.upgrade().is_some_and(|app| app.get_busy());
             if busy {
                 *self.ivars().install.borrow_mut() = Some(install.copy());
+                let _ = slint::spawn_local(async {
+                    let dialog = rfd::AsyncMessageDialog::new().set_title("The update waits");
+                    dialog.set_description("It installs once you're done with what's open in the main window.").show().await;
+                });
             }
             busy
         }
     }
 );
 
+/// Puts Sparkle's item under About in the app's own menu, where Mac apps have it. Slint has no way to.
+///
+/// # Safety
+/// On the main thread.
+unsafe fn add_menu_item(controller: &AnyObject) {
+    let (title, key) = (NSString::from_str("Check for Updates…"), NSString::new());
+    unsafe {
+        let app: Retained<AnyObject> = msg_send![class!(NSApplication), sharedApplication];
+        let bar: Option<Retained<AnyObject>> = msg_send![&*app, mainMenu];
+        let first: Option<Retained<AnyObject>> = bar.and_then(|bar| msg_send![&*bar, itemAtIndex: 0isize]);
+        let menu: Option<Retained<AnyObject>> = first.and_then(|first| msg_send![&*first, submenu]);
+        let Some(menu) = menu else { return };
+        let item: Allocated<AnyObject> = msg_send![class!(NSMenuItem), alloc];
+        let item: Retained<AnyObject> =
+            msg_send![item, initWithTitle: &*title, action: sel!(checkForUpdates:), keyEquivalent: &*key];
+        let _: () = msg_send![&*item, setTarget: controller];
+        let _: () = msg_send![&*menu, insertItem: &*item, atIndex: 1isize];
+    }
+}
+
 pub struct Updater {
-    controller: Retained<AnyObject>,
-    /// Sparkle keeps no hold on it.
+    /// Neither the menu item nor Sparkle keeps a hold on these.
+    _controller: Retained<AnyObject>,
     delegate: Retained<Delegate>,
 }
 
@@ -44,9 +68,9 @@ impl Updater {
     /// Starts Sparkle, which asks on the second launch whether it may check by itself.
     pub fn start(app: &App) -> Option<Updater> {
         let thread = MainThreadMarker::new()?;
-        let framework = NSBundle::mainBundle().privateFrameworksURL()?.URLByAppendingPathComponent(
-            &objc2_foundation::NSString::from_str("Sparkle.framework"),
-        )?;
+        let framework = NSBundle::mainBundle()
+            .privateFrameworksURL()?
+            .URLByAppendingPathComponent(&NSString::from_str("Sparkle.framework"))?;
         // SAFETY: the app's own copy of Sparkle, under the app's signature.
         if !unsafe { NSBundle::bundleWithURL(&framework)?.load() } {
             return None;
@@ -64,13 +88,9 @@ impl Updater {
                 updaterDelegate: &*delegate,
                 userDriverDelegate: None::<&AnyObject>
             ];
-            Some(Updater { controller, delegate })
+            add_menu_item(&controller);
+            Some(Updater { _controller: controller, delegate })
         }
-    }
-
-    pub fn check(&self) {
-        // SAFETY: Sparkle's action for a menu item, on the main thread.
-        unsafe { msg_send![&*self.controller, checkForUpdates: None::<&AnyObject>] }
     }
 
     /// Installs an update that waited for the app to finish.

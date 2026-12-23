@@ -106,7 +106,10 @@ fn run(mut command: Command) -> Result<Vec<u8>, String> {
     if out.status.success() {
         return Ok(out.stdout);
     }
-    Err(format!("the download failed. Check your internet connection. ({})", String::from_utf8_lossy(&out.stderr).trim()))
+    Err(format!(
+        "the download failed. Check your internet connection. ({})",
+        String::from_utf8_lossy(&out.stderr).trim()
+    ))
 }
 
 fn check() -> Result<Option<Update>, String> {
@@ -181,7 +184,8 @@ impl Prefs {
     }
 
     fn save(&self, path: &Path) {
-        let json = json!({"automatic": self.automatic, "launchedBefore": self.launched_before, "skipped": self.skipped});
+        let json =
+            json!({"automatic": self.automatic, "launchedBefore": self.launched_before, "skipped": self.skipped});
         // Losing it only means that the app asks again.
         let _ = path.parent().map(fs::create_dir_all);
         let _ = fs::write(path, json.to_string());
@@ -240,6 +244,14 @@ impl State {
         });
     }
 
+    /// The person asked. With an answer or an update already in the window, that comes to the front instead.
+    fn ask(&self) {
+        match self.window.get_stage() {
+            UpdateStage::Closed | UpdateStage::Current | UpdateStage::Failed => self.check(true),
+            stage => self.show(stage),
+        }
+    }
+
     fn check(&self, asked: bool) {
         if asked {
             self.show(UpdateStage::Checking);
@@ -282,7 +294,9 @@ impl State {
         if self.app.upgrade().is_none_or(|app| app.get_busy()) {
             return;
         }
-        let Some(started) = self.setup.borrow().as_ref().map(Setup::start) else { return };
+        let Some(started) = self.setup.borrow().as_ref().map(Setup::start) else {
+            return;
+        };
         match started {
             // Setup replaces the program, so it has to be gone.
             Ok(()) => drop(slint::quit_event_loop()),
@@ -340,7 +354,9 @@ impl Updater {
             state.close();
         }));
         window.on_download(on(|state| {
-            let Some(update) = state.update.borrow().clone() else { return };
+            let Some(update) = state.update.borrow().clone() else {
+                return;
+            };
             state.show(UpdateStage::Downloading);
             state.later(move || News::Downloaded(download(&update)));
         }));
@@ -359,15 +375,9 @@ impl Updater {
             None if prefs.launched_before => state.show(UpdateStage::Question),
             None => state.remember(|prefs| prefs.launched_before = true),
         }
+        app.set_updatable(true);
+        app.on_check_for_updates(on(State::ask));
         Some(Updater(state))
-    }
-
-    /// The person asked. With an answer or an update already in the window, that comes to the front instead.
-    pub fn check(&self) {
-        match self.0.window.get_stage() {
-            UpdateStage::Closed | UpdateStage::Current | UpdateStage::Failed => self.0.check(true),
-            stage => self.0.show(stage),
-        }
     }
 
     pub fn busy(&self, busy: bool) {
@@ -446,7 +456,9 @@ mod tests {
             entry[name] = value;
             read(&feed(&entry))
         };
-        for url in ["https://evil.test/Setup.exe", "http://github.com/tommyent/freshbos-utilities/releases/download/S.exe"] {
+        for url in
+            ["https://evil.test/Setup.exe", "http://github.com/tommyent/freshbos-utilities/releases/download/S.exe"]
+        {
             assert!(changed("url", url.into()).is_err(), "{url}");
         }
         for size in [json!(0), json!(-1), json!(1.5), json!(MAX_SETUP + 1), Value::Null] {

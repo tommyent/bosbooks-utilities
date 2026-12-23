@@ -433,11 +433,11 @@ export component App inherits Window {
     // A path or address as it is shown: ~ for the home folder, no https://.
     pure callback short(string) -> string;
     callback show-about();
-    // Whether this copy can update itself.
+    // Whether this copy updates itself from the Help menu. On a Mac, Sparkle's item is in the app's own menu.
     in property <bool> updatable;
     callback check-for-updates();
-    // Restarting the app now would stop a job, or lose keys that aren't saved yet.
-    out property <bool> busy: root.running || root.online;
+    // Restarting the app now would stop a job, or lose keys that aren't saved yet or the word on what went wrong.
+    out property <bool> busy: root.running || root.online || root.failed;
     callback busy-changed(bool);
     changed busy => { root.busy-changed(root.busy); }
 
@@ -452,7 +452,7 @@ export component App inherits Window {
         }
         Menu {
             title: "Help";
-            MenuItem { title: "Check for Updates…"; enabled: root.updatable; activated => { root.check-for-updates(); } }
+            if root.updatable: MenuItem { title: "Check for Updates…"; activated => { root.check-for-updates(); } }
             MenuItem { title: "About Freshbos Utilities"; activated => { root.show-about(); } }
         }
     }

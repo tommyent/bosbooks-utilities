@@ -67,7 +67,7 @@ It keeps the folder you chose, your Freshbos address and the output of the last 
 2. Open it and drag Freshbos Utilities to Applications.
 3. Open it from Applications. When macOS asks whether to open an app downloaded from the internet, choose **Open**.
 
-The app updates itself: it asks once whether to look for new versions on its own, and **Help → Check for Updates…** looks right away. Version 0.2.0 can't yet, so replace that one by hand.
+The app updates itself: it asks once whether to look for new versions on its own, and **Freshbos Utilities → Check for Updates…** looks right away. Version 0.2.0 can't yet, so replace that one by hand.
 
 ### Windows
 
