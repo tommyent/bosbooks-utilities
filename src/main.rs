@@ -35,8 +35,7 @@ fn reset(app: &App) {
 fn refuse(app: &App, why: &str) {
     app.set_folder_problem(why.into());
     let home = std::env::var_os("HOME").unwrap_or_default();
-    let clone = format!("git clone {} freshbos", app.get_repo());
-    let command = if why == project::NO_HISTORY { failure::in_folder(Path::new(&home), &clone) } else { String::new() };
+    let command = if why == project::NO_HISTORY { project::new_copy(Path::new(&home), &app.get_repo()) } else { String::new() };
     app.set_folder_command(command.into());
 }
 

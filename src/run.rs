@@ -441,6 +441,29 @@ mod tests {
     fn uncommitted_changes() {
         fails("uncommitted-changes", 0, "You have unsaved changes to Freshbos", "git stash");
     }
+    /// Follows the message on a Mac without Git: set the changes aside, then bring them back.
+    #[test]
+    fn changes_set_aside_can_be_brought_back() {
+        let shell = bare_shell("stash-home");
+        let folder = temp("stash");
+        fs::create_dir_all(&folder).unwrap();
+        let vars = shell_env(shell.to_str().unwrap());
+        fs::write(folder.join("a.txt"), "1").unwrap();
+        for args in [&["init", "-q"][..], &["add", "."], &["commit", "-qm", "1"]] {
+            assert!(tool("git", &folder, &vars).args(args).output().unwrap().status.success());
+        }
+        fs::write(folder.join("a.txt"), "mine").unwrap();
+        let f = diagnose(Step::Update, Some(1), "Commit or stash your changes first.", &folder);
+        let paste = |line: &str| {
+            let out = Command::new("/bin/sh").args(["-c", line]).env_clear().env("PATH", "/usr/bin:/bin").env("HOME", shell.parent().unwrap()).output().unwrap();
+            assert!(out.status.success(), "{line}: {out:?}");
+        };
+        paste(&f.command);
+        assert_eq!(fs::read_to_string(folder.join("a.txt")).unwrap(), "1");
+        assert!(f.message.contains("paste the same line again with “ pop” added at the end"), "{}", f.message);
+        paste(&format!("{} pop", f.command));
+        assert_eq!(fs::read_to_string(folder.join("a.txt")).unwrap(), "mine");
+    }
     #[test]
     fn conflicts() {
         fails("conflicts", 0, "The update clashes with your own changes", "cloudflare.config.ts\nsrc/client/app.tsx");

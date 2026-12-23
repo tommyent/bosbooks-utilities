@@ -71,7 +71,7 @@ pub fn diagnose(step: Step, code: Option<i32>, output: &str, folder: &Path) -> F
         if has("commit or stash your changes first") {
             return failure(
                 "You have unsaved changes to Freshbos",
-                "Some Freshbos files were changed but not committed to Git, so the update stopped before touching them. Paste this into Terminal to set your changes aside, then try again. To bring them back later, run “git stash pop” in the same folder.",
+                "Some Freshbos files were changed but not committed to Git, so the update stopped before touching them. Paste this into Terminal to set your changes aside, then try again. Keep that line: to bring them back later, paste the same line again with “ pop” added at the end.",
                 in_folder(folder, "git stash"),
             );
         }

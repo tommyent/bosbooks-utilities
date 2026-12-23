@@ -1,9 +1,21 @@
 //! The one Freshbos folder the app updates: checking it, and remembering it.
+use crate::failure::in_folder;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
 /// A copy downloaded as a ZIP. The app shows a command under this one that gets a copy with history.
-pub const NO_HISTORY: &str = "That copy of Freshbos has no Git history, so it can't be updated. That happens when it's downloaded as a ZIP. If this Freshbos isn't online yet, use File → Install Freshbos… instead. If it is, paste this into Terminal to get a new copy, then choose the new “freshbos” folder in your home folder.";
+pub const NO_HISTORY: &str = "That copy of Freshbos has no Git history, so it can't be updated. That happens when it's downloaded as a ZIP. If this Freshbos isn't online yet, use File → Install Freshbos… instead. If it is, paste this into Terminal to get a new copy, then choose the new folder. It's in your home folder, with the name at the end of that line.";
+
+/// The command that gets a new copy into the home folder, under a name that isn't taken.
+pub fn new_copy(home: &Path, repo: &str) -> String {
+    let mut name = "freshbos".to_string();
+    let mut n = 2;
+    while home.join(&name).exists() {
+        name = format!("freshbos-{n}");
+        n += 1;
+    }
+    in_folder(home, &format!("git clone {repo} {name}"))
+}
 
 /// Err holds the sentence to show the person.
 pub fn check(folder: &Path) -> Result<(), String> {
@@ -79,6 +91,16 @@ mod tests {
             fs::create_dir_all(folder.join(".git")).unwrap();
         }
         folder
+    }
+
+    #[test]
+    fn a_new_copy_never_goes_into_a_folder_that_is_there() {
+        let home = env::temp_dir().join(format!("freshbos-updater-tests/{}/new-copy", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        assert!(new_copy(&home, "repo").ends_with("git clone repo freshbos"));
+        fs::create_dir(home.join("freshbos")).unwrap();
+        fs::create_dir(home.join("freshbos-2")).unwrap();
+        assert!(new_copy(&home, "repo").ends_with("git clone repo freshbos-3"));
     }
 
     #[test]
