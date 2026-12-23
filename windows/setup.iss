@@ -65,8 +65,9 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   Result := 'Freshbos Utilities will be installed for your account.';
   if not HasRuntime then
-    Result := Result + NewLine + NewLine + 'This PC also needs the Microsoft Visual C++ runtime. Setup downloads it from '
-      + 'Microsoft first and opens its installer, which asks for an administrator.';
+    // This box doesn't wrap lines.
+    Result := Result + NewLine + NewLine + 'This PC also needs the Microsoft Visual C++ runtime.' + NewLine
+      + 'Setup downloads it from Microsoft first and opens its installer,' + NewLine + 'which asks for an administrator.';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
