@@ -8,6 +8,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class,
 use objc2_foundation::{NSBundle, NSString};
 use slint::{ComponentHandle, Weak};
 use std::cell::RefCell;
+use std::time::Duration;
 
 struct Held {
     app: Weak<App>,
@@ -49,18 +50,24 @@ define_class!(
 ///
 /// # Safety
 /// On the main thread.
-unsafe fn add_menu_item(controller: &AnyObject) {
+unsafe fn add_menu_item(controller: Retained<AnyObject>) {
     let (title, key) = (NSString::from_str("Check for Updates…"), NSString::new());
     unsafe {
         let app: Retained<AnyObject> = msg_send![class!(NSApplication), sharedApplication];
         let bar: Option<Retained<AnyObject>> = msg_send![&*app, mainMenu];
-        let first: Option<Retained<AnyObject>> = bar.and_then(|bar| msg_send![&*bar, itemAtIndex: 0isize]);
+        // Slint's menu bar, with File and Help, comes when the window is first in front. On a slow start there is an
+        // empty one until then, whose first item can't be asked for without a crash, or one that is dropped later.
+        let Some(bar) = bar.filter(|bar| 1isize < msg_send![&**bar, numberOfItems]) else {
+            slint::Timer::single_shot(Duration::from_secs(1), move || add_menu_item(controller));
+            return;
+        };
+        let first: Option<Retained<AnyObject>> = msg_send![&*bar, itemAtIndex: 0isize];
         let menu: Option<Retained<AnyObject>> = first.and_then(|first| msg_send![&*first, submenu]);
         let Some(menu) = menu else { return };
         let item: Allocated<AnyObject> = msg_send![class!(NSMenuItem), alloc];
         let item: Retained<AnyObject> =
             msg_send![item, initWithTitle: &*title, action: sel!(checkForUpdates:), keyEquivalent: &*key];
-        let _: () = msg_send![&*item, setTarget: controller];
+        let _: () = msg_send![&*item, setTarget: &*controller];
         let _: () = msg_send![&*menu, insertItem: &*item, atIndex: 1isize];
     }
 }
@@ -95,7 +102,7 @@ impl Updater {
                 updaterDelegate: &*delegate,
                 userDriverDelegate: None::<&AnyObject>
             ];
-            add_menu_item(&controller);
+            add_menu_item(controller.clone());
             Some(Updater { _controller: controller, delegate })
         }
     }
