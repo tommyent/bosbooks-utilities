@@ -260,9 +260,9 @@ pub fn update(shell: &str, folder: &Path, site: Option<&str>, log: &Path, on: im
     let data = log.parent().unwrap_or(Path::new("."));
     let undo = online.zip(after).zip(project::version(folder)).and_then(|(((before, _), after), now)| {
         let last = project::remembered_undo(folder, data);
-        // A broken BosBooks can't say its version, and after a failed try the folder is ahead of it.
+        // A matching deployment id is more reliable than pages still switching or a folder ahead after a failed try.
         let deployed = last.as_ref().filter(|last| last.after == before).map(|last| last.now.clone());
-        let was = seen.or(deployed).or(had)?;
+        let was = deployed.or(seen).or(had)?;
         if was == now {
             // Nothing new: what came before this version is still the one to go back to.
             return last.filter(|last| last.now == now).map(|last| Undo { after, ..last });
@@ -907,6 +907,16 @@ mod tests {
         fs::remove_file(books.folder.join("fail")).unwrap();
         assert_eq!(books.update("0.8.62"), Ok(()));
         assert_eq!(books.undo().unwrap().was, "0.8.61");
+    }
+
+    #[test]
+    fn updating_again_while_the_site_still_answers_with_the_old_version() {
+        let mut copy = books("updating-again", "id-1 upload 0.8.60 \n");
+        assert_eq!(copy.update("0.8.61"), Ok(()));
+        // The deployment has switched, but the old pages still answer.
+        copy.site = books("old-pages", "id-1 upload 0.8.60 \n").site;
+        assert_eq!(copy.update("0.8.61"), Ok(()));
+        assert_eq!(copy.undo(), undo("0.8.60", "id-1", "0.8.61", "id-3"));
     }
 
     #[test]
