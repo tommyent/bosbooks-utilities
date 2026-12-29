@@ -33,7 +33,7 @@ You need a [Cloudflare account](https://dash.cloudflare.com/sign-up). If yours i
 
 The app gets the latest BosBooks release, installs what it needs and puts it online. If you changed BosBooks's code yourself, your changes are kept. When you and BosBooks changed the same files, the app stops before putting anything online and lists them.
 
-<p align="center"><img src="docs/images/update.png" width="460" alt="A finished update: the words BosBooks is up to date, and three steps with a check mark"></p>
+<p align="center"><img src="docs/images/update.png" width="460" alt="A finished update: the words BosBooks is up to date, a Go Back button, and three steps with a check mark"></p>
 
 **Used the Deploy to Cloudflare button?** Your copy lives on GitHub, so update it from [the banner in BosBooks](https://github.com/wesbos/freshbos/blob/main/docs/updating.md) instead.
 
