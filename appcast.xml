@@ -3,20 +3,21 @@
     <channel>
         <title>BosBooks Utilities</title>
         <item>
-            <title>0.4.0</title>
-            <pubDate>Wed, 23 Dec 2026 13:38:59 -0500</pubDate>
+            <title>0.5.0</title>
+            <pubDate>Tue, 29 Dec 2026 15:30:41 -0500</pubDate>
             <link>https://github.com/tommyent/bosbooks-utilities</link>
-            <sparkle:version>4</sparkle:version>
-            <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.5</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Freshbos is now called BosBooks, and this app is now BosBooks Utilities.
+            <description sparkle:format="markdown"><![CDATA[Go back when an update gives trouble.
 
-- It works with every copy you have, whether it still says Freshbos or already says BosBooks.
-- Your BosBooks keeps its web address, its data and its Worker name at Cloudflare.
+- **Go Back…** puts the version from before an update back online. It is there for 30 days after an update you make with this version of the app, and it leads you to BosBooks's Backups page when the database has to go back too.
+- An update keeps plugins on when they were on. Before, updating with the app switched them off. If that happened to you, turn them on again as [BosBooks's plugin guide](https://github.com/wesbos/freshbos/blob/main/docs/plugins.md) says; your connections are still there.
+- A backup covers your first business, also when your computer is set up to use another one.
 
 ]]></description>
-            <enclosure url="https://github.com/tommyent/bosbooks-utilities/releases/download/v0.4.0/BosBooks-Utilities-0.4.0.dmg" length="106156121" type="application/octet-stream" sparkle:edSignature="G4Ijzj/S7JJvVXWQ4kcW7u90+r2rHs3VsiNK3lKIopvL0zTMa+x0u/dXJj1omcCkT6ZJo2f7Dx3jLbtymv+iCQ=="/>
+            <enclosure url="https://github.com/tommyent/bosbooks-utilities/releases/download/v0.5.0/BosBooks-Utilities-0.5.0.dmg" length="105968767" type="application/octet-stream" sparkle:edSignature="ylGwi0fsGBPcwfEOuxWJgL/I8o98HaRkautl+YJDHVvvmmsCrZOr6+fle9VW21KH1ra12sHVlAki+BKFkQIhAg=="/>
         </item>
     </channel>
 </rss>
