@@ -50,6 +50,18 @@ fn is_bosbooks(health: &str) -> bool {
     health["ok"] == true && health["runtime"].is_string() && health["version"].is_string()
 }
 
+/// The version that is online at `site`, once the pages and the database both run it.
+pub fn version_at(vars: &Env, site: &str) -> Option<String> {
+    let (_, text) = get(vars, &format!("{site}/api/health"), None).ok()?;
+    if !is_bosbooks(&text) {
+        return None;
+    }
+    let health: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let version = health["version"].as_str()?;
+    // Older versions only give the first.
+    health["worker"]["version"].as_str().is_none_or(|pages| pages == version).then(|| version.into())
+}
+
 /// Whether BosBooks has a backup code now.
 fn has_code(run: &Run) -> Result<bool, Failure> {
     let out = run.quiet("pnpm", &["exec", "cf", "workers", "secrets", "list"]).map_err(broke)?;
@@ -89,6 +101,13 @@ fn add_code(run: &Run, site: &str, code: &str) -> Result<(), Failure> {
     let (_, ok, output) =
         run.command("pnpm", &["exec", "cf", "workers", "secrets", "bulk-edit", "--file", &file.0.to_string_lossy()])?;
     drop(file);
+    if !ok && output.contains("[10215]") {
+        return Err(failure(
+            "A backup has to wait for the next update",
+            "You went back to an earlier version. Until a newer one is online, Cloudflare doesn't let the app add the code a backup needs, so no backup was made. To save your records now, download a backup in BosBooks under Settings → Backups.",
+            String::new(),
+        ));
+    }
     if !ok {
         return Err(cloudflare_sign_in(run.folder, &output, "no backup was made").unwrap_or_else(|| {
             let mut f = failure("The backup couldn't start", "Cloudflare didn't take the code a backup needs, so no backup was made. These last lines say why.", String::new());
@@ -141,7 +160,7 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
         return Err(failure(
             "This BosBooks already has a backup code",
             "It may belong to a scheduled backup, so the app left it alone and made no backup. To make one with that code, paste this into Terminal with the code in place of CODE. The backup goes into the backups folder in your BosBooks folder.",
-            in_folder(folder, &format!("env FRESHBOS_BUSINESS= {CODE}=CODE pnpm run backup --url {site} --dest ./backups")),
+            in_folder(folder, &format!("env BOSBOOKS_BUSINESS= FRESHBOS_BUSINESS= {CODE}=CODE pnpm run backup --url {site} --dest ./backups")),
         ));
     }
     fs::write(&note, folder.as_os_str().as_encoded_bytes()).map_err(broke)?;
@@ -150,6 +169,8 @@ pub fn save(shell: &str, folder: &Path, site: &str, into: &Path, log: &Path, on:
         on(Event::Done(Step::Allow));
         run.vars.push((CODE.into(), code));
         // The app promises the first business even when the login shell selects another.
+        // BosBooks reads the second name in versions before 0.8.26.
+        run.vars.push(("BOSBOOKS_BUSINESS".into(), String::new()));
         run.vars.push(("FRESHBOS_BUSINESS".into(), String::new()));
         let output = run.step(Step::Save, "pnpm", &["run", "backup", "--url", site, "--dest", &into.to_string_lossy()])?;
         on(Event::Saved(saved_in(&output).unwrap_or(into.into())));
@@ -222,10 +243,14 @@ mod tests {
     }
 
     fn back_up(folder: &Path, site: &str) -> Seen {
+        back_up_from("/bin/zsh", folder, site)
+    }
+
+    fn back_up_from(shell: &str, folder: &Path, site: &str) -> Seen {
         let data = folder.with_file_name("App Data");
         let into = folder.with_file_name("Backups (all)");
         let seen = Mutex::new((Vec::new(), None, String::new()));
-        let result = save("/bin/zsh", folder, site, &into, &data.join("last-update.log"), |event| {
+        let result = save(shell, folder, site, &into, &data.join("last-update.log"), |event| {
             let mut seen = seen.lock().unwrap();
             match event {
                 Event::Done(step) => seen.0.push(step),
@@ -257,6 +282,23 @@ mod tests {
         assert!(!folder.with_file_name("App Data").join("backup-code-added").exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn covers_the_first_business_whatever_the_login_shell_says() {
+        let (folder, site) = stand_in("b-business");
+        let shell = folder.join("shell");
+        fs::write(&shell, "#!/bin/sh\nBOSBOOKS_BUSINESS=biz_1234567890 exec /bin/sh -c \"export BOSBOOKS_BUSINESS; $2\"\n").unwrap();
+        fs::set_permissions(&shell, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        assert_eq!(back_up_from(shell.to_str().unwrap(), &folder, &site).result, Ok(()));
+    }
+
+    #[test]
+    fn says_why_there_is_no_backup_after_going_back() {
+        let (folder, site) = stand_in("b-went-back");
+        fs::write(folder.join("went-back"), "").unwrap();
+        assert_eq!(back_up(&folder, &site).result.unwrap_err().title, "A backup has to wait for the next update");
+    }
+
     #[test]
     fn a_failed_backup_still_removes_its_code() {
         let (folder, site) = stand_in("b-fails");
@@ -279,6 +321,7 @@ mod tests {
         let result = std::process::Command::new(shell)
             .args([flag, &manual])
             .env("FRESHBOS_BUSINESS", "biz_1234567890")
+            .env("BOSBOOKS_BUSINESS", "biz_1234567890")
             .env("FRESHBOS_BACKUP_DIR", "elsewhere")
             .output()
             .unwrap();

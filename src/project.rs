@@ -1,6 +1,7 @@
 //! The one BosBooks folder the app updates: checking it, and remembering it.
 use crate::os::in_folder;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use std::{fs, io};
 
 /// A copy downloaded as a ZIP. The app shows a command under this one that gets a copy with history.
@@ -83,6 +84,46 @@ pub fn remembered_site(folder: &Path, data: &Path) -> Option<String> {
     let text = fs::read_to_string(data.join("site")).ok()?;
     let (site, of) = text.split_once('\n')?;
     (Path::new(of) == folder).then(|| site.into())
+}
+
+/// An update that can be undone: the version before it and the one it brought, each with Cloudflare's id.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Undo {
+    pub was: String,
+    pub before: String,
+    pub now: String,
+    pub after: String,
+}
+
+/// Keeps the last update of `folder` that can be undone, or forgets it.
+pub fn remember_undo(folder: &Path, undo: Option<&Undo>, data: &Path) -> io::Result<()> {
+    let file = data.join("last-update");
+    let Some(Undo { was, before, now, after }) = undo else {
+        return match fs::remove_file(file) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    };
+    fs::write(file, [format!("{was}\n{before}\n{now}\n{after}\n").as_bytes(), folder.as_os_str().as_encoded_bytes()].concat())
+}
+
+/// The update to undo, for 30 days: as long as BosBooks itself can go back.
+pub fn remembered_undo(folder: &Path, data: &Path) -> Option<Undo> {
+    let file = data.join("last-update");
+    if fs::metadata(&file).ok()?.modified().ok()?.elapsed().is_ok_and(|age| age > Duration::from_secs(30 * 86400)) {
+        return None;
+    }
+    let text = fs::read_to_string(file).ok()?;
+    let mut lines = text.splitn(5, '\n').map(String::from);
+    let undo = Undo { was: lines.next()?, before: lines.next()?, now: lines.next()?, after: lines.next()? };
+    (Path::new(&lines.next()?) == folder).then_some(undo)
+}
+
+/// The version of the BosBooks in `folder`.
+pub fn version(folder: &Path) -> Option<String> {
+    let text = fs::read_to_string(folder.join("package.json")).ok()?;
+    let package: serde_json::Value = serde_json::from_str(&text).ok()?;
+    package["version"].as_str().map(String::from)
 }
 
 #[cfg(test)]

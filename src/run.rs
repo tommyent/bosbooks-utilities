@@ -1,13 +1,16 @@
 //! Finds the person's tools and runs the project's own commands.
-use crate::failure::{Failure, conflict, diagnose, failure, last_lines};
+use crate::backup::version_at;
+use crate::failure::{Failure, cloudflare_sign_in, conflict, diagnose, failure, last_lines};
 use crate::os::{self, Env, in_folder, shell_env, tool};
+use crate::project::{self, Undo};
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::thread;
-use std::time::Duration;
+use serde_json::Value;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Step {
@@ -20,12 +23,15 @@ pub enum Step {
     Allow,
     Save,
     Remove,
+    Back,
+    Answer,
 }
 
 impl Step {
     pub const UPDATE: &[Step] = &[Step::Update, Step::Install, Step::Deploy];
     pub const INSTALL: &[Step] = &[Step::Clone, Step::Install, Step::SignIn, Step::Deploy, Step::Address];
     pub const BACKUP: &[Step] = &[Step::Install, Step::Allow, Step::Save, Step::Remove];
+    pub const GO_BACK: &[Step] = &[Step::Install, Step::Back, Step::Answer];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -38,6 +44,8 @@ impl Step {
             Step::Allow => "Give the backup access",
             Step::Save => "Save it on this Mac",
             Step::Remove => "Remove the access again",
+            Step::Back => "Put the earlier version back online",
+            Step::Answer => "Check that it answers",
         }
     }
 
@@ -52,6 +60,8 @@ impl Step {
             Step::Allow => "pnpm exec cf workers secrets bulk-edit",
             Step::Save => "pnpm run backup",
             Step::Remove => "pnpm exec cf workers secrets delete BACKUP_TOKEN",
+            Step::Back => "pnpm exec cf workers deployments create",
+            Step::Answer => "curl",
         }
     }
 }
@@ -162,6 +172,44 @@ impl<'a> Run<'a> {
         tool(program, self.folder, &self.vars).args(args).output()
     }
 
+    /// Cloudflare's answer to a question about this BosBooks, or None when it isn't online yet (code 10007).
+    /// `result` finishes "so …": what didn't happen when there is no answer.
+    fn ask(&self, args: &[&str], result: &str) -> Result<Option<Value>, Failure> {
+        let out = self.quiet("pnpm", &[&["exec", "cf", "workers"], args].concat()).map_err(broke)?;
+        if out.status.success()
+            && let Ok(answer) = serde_json::from_slice(&out.stdout)
+        {
+            return Ok(Some(answer));
+        }
+        let text = plain(&[out.stdout, out.stderr].concat());
+        if text.contains("10007") {
+            return Ok(None);
+        }
+        Err(cloudflare_sign_in(self.folder, &text, result).unwrap_or_else(|| {
+            let mut f = failure(
+                "The app couldn't check your Cloudflare account",
+                &format!("The app first looks at what is online there. That failed, so {result}. These are the last lines it printed:"),
+                String::new(),
+            );
+            f.lines = last_lines(&text);
+            f
+        }))
+    }
+
+    /// Cloudflare's id of the code that is online, and whether plugins are on in it.
+    fn online(&self) -> Result<Option<(String, bool)>, Failure> {
+        // Without the project's own copy, `pnpm exec cf` would run any other cf on this Mac.
+        if !self.folder.join("node_modules/.bin/cf").exists() {
+            return Ok(None);
+        }
+        const RESULT: &str = "nothing was put online";
+        let Some(list) = self.ask(&["deployments", "list"], RESULT)? else { return Ok(None) };
+        let Some(id) = list["deployments"][0]["versions"][0]["version_id"].as_str() else { return Ok(None) };
+        let version = self.ask(&["versions", "get", id], RESULT)?.unwrap_or_default();
+        let plugins = version["bindings"].as_array().is_some_and(|all| all.iter().any(|b| b["type"] == "worker_loader"));
+        Ok(Some((id.into(), plugins)))
+    }
+
     /// The project's own tools, with Cloudflare's cf among them.
     pub fn install_tools(&self) -> Result<(), Failure> {
         self.step(Step::Install, "pnpm", &["install"])?;
@@ -177,9 +225,11 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Runs the project's three update commands in order and stops at the first that fails.
-pub fn update(shell: &str, folder: &Path, log: &Path, on: impl Fn(Event)) -> Result<(), Failure> {
-    let run = Run::new(shell, folder, log, &on)?;
+/// Runs the project's three update commands in order and stops at the first that fails. Remembers beside the
+/// log how to undo the update. `site` is where this BosBooks was last seen.
+pub fn update(shell: &str, folder: &Path, site: Option<&str>, log: &Path, on: impl Fn(Event)) -> Result<(), Failure> {
+    let mut run = Run::new(shell, folder, log, &on)?;
+    let (seen, had) = (site.and_then(|site| version_at(&run.vars, site)), project::version(folder));
     // Each build writes src/routeTree.gen.ts again with other line endings than Git on Windows gave it. Git
     // then calls the file changed, and the update script refuses to run. When no file really differs, this
     // only makes Git look again.
@@ -192,12 +242,82 @@ pub fn update(shell: &str, folder: &Path, log: &Path, on: impl Fn(Event)) -> Res
     }
     run.step(Step::Update, "pnpm", &["run", "update:freshbos"])?;
     run.step(Step::Install, "pnpm", &["install"])?;
+    on(Event::Started(Step::Deploy));
+    let online = run.online()?;
+    // BosBooks turns plugins off in a deploy without this (its docs/plugins.md).
+    const PLUGINS: &str = "BOSBOOKS_PLUGINS";
+    if online.as_ref().is_some_and(|(_, plugins)| *plugins)
+        && env::var_os(PLUGINS).is_none()
+        && !run.vars.iter().any(|(name, _)| name == PLUGINS)
+    {
+        run.vars.push((PLUGINS.into(), "1".into()));
+    }
     let output = run.step(Step::Deploy, "pnpm", &["run", "deploy"])?;
     if let Some(address) = address(&output) {
         on(Event::Address(address));
     }
+    let after = output.lines().find_map(|l| Some(l.split_once("Current Version ID: ")?.1.trim().to_string()));
+    let data = log.parent().unwrap_or(Path::new("."));
+    let undo = online.zip(after).zip(project::version(folder)).and_then(|(((before, _), after), now)| {
+        let last = project::remembered_undo(folder, data);
+        // A broken BosBooks can't say its version, and after a failed try the folder is ahead of it.
+        let deployed = last.as_ref().filter(|last| last.after == before).map(|last| last.now.clone());
+        let was = seen.or(deployed).or(had)?;
+        if was == now {
+            // Nothing new: what came before this version is still the one to go back to.
+            return last.filter(|last| last.now == now).map(|last| Undo { after, ..last });
+        }
+        Some(Undo { was, before, now, after })
+    });
+    // Only costs the button to go back.
+    let _ = project::remember_undo(folder, undo.as_ref(), data);
     Ok(())
 }
+
+/// Puts the version from before the last update back online. It leaves the records alone.
+pub fn go_back(shell: &str, folder: &Path, site: &str, undo: &Undo, log: &Path, on: impl Fn(Event)) -> Result<(), Failure> {
+    let run = Run::new(shell, folder, log, &on)?;
+    run.install_tools()?;
+    on(Event::Started(Step::Back));
+    let versions = run.ask(&["versions", "list", "--per-page", "100"], "nothing was changed")?.unwrap_or_default();
+    // Saving a secret makes a version too, and a backup does that twice. Anything else after the update is
+    // another update.
+    let since = versions.as_array().and_then(|all| all.split(|v| v["id"] == undo.after.as_str()).next().filter(|s| s.len() < all.len()));
+    if !since.is_some_and(|since| since.iter().all(|v| v["annotations"]["workers/triggered_by"] == "secret")) {
+        return Err(failure(
+            "BosBooks changed since that update",
+            "Something other than this app put a version online after it, so the app can't tell which one you want back. Nothing was changed. To pick one yourself, open dash.cloudflare.com, then Workers & Pages, your BosBooks and Deployments.",
+            String::new(),
+        ));
+    }
+    let versions = serde_json::json!([{"version_id": undo.before, "percentage": 100}]).to_string();
+    run.step(
+        Step::Back,
+        "pnpm",
+        &["exec", "cf", "workers", "deployments", "create", "--strategy", "percentage", "--versions", &versions, "--durable-objects-code-update-mode", "immediate"],
+    )?;
+    on(Event::Started(Step::Answer));
+    let start = Instant::now();
+    let mut seen = 0;
+    while start.elapsed() < ANSWER {
+        // Both versions answer in turn while Cloudflare switches.
+        seen = if version_at(&run.vars, site).as_ref() == Some(&undo.was) { seen + 1 } else { 0 };
+        if seen == 3 {
+            on(Event::Done(Step::Answer));
+            let _ = project::remember_undo(folder, None, log.parent().unwrap_or(Path::new(".")));
+            return Ok(());
+        }
+        thread::sleep(ANSWER / 40);
+    }
+    Err(failure(
+        "BosBooks doesn't answer yet",
+        &format!("Cloudflare took the earlier version, but the app waited 2 minutes and didn't see it at {site}. Open BosBooks in your browser to look. If it doesn't work there either, try again."),
+        String::new(),
+    ))
+}
+
+/// How long the earlier version may take to answer.
+const ANSWER: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(120) };
 
 /// Random bytes from the app's own Node, written as `form`: "hex" or "base64".
 pub fn random(bytes: usize, form: &str) -> io::Result<String> {
@@ -349,7 +469,7 @@ mod tests {
         // Its own log: tests run at the same time, some on the same stand-in.
         static RUNS: AtomicUsize = AtomicUsize::new(0);
         let log = temp(&format!("run-{}.log", RUNS.fetch_add(1, Ordering::Relaxed)));
-        let result = update(shell, folder, &log, |event| match event {
+        let result = update(shell, folder, None, &log, |event| match event {
             Event::Done(step) => seen.lock().unwrap().0.push(step),
             Event::Output(text) => seen.lock().unwrap().1 = text,
             _ => {}
@@ -632,6 +752,190 @@ mod tests {
         let keys = Keys { encryption: "k".into(), setup: "s".into() };
         let result = install("/bin/zsh", Some("/nowhere/freshbos.git"), &folder, &temp("i-clone/log"), &keys, |_| {});
         assert_eq!(result.unwrap_err().title, "BosBooks couldn't be downloaded");
+    }
+
+    /// A BosBooks that is online: a copy of the stand-in, its site, and the app's data folder.
+    struct Books {
+        folder: PathBuf,
+        site: String,
+        data: PathBuf,
+    }
+
+    /// `versions` as in versions.txt: newest first, "id why version plugins".
+    fn books(name: &str, versions: &str) -> Books {
+        use std::io::{BufRead, BufReader};
+        let folder = temp(name).join("It's (mine)");
+        fs::create_dir_all(&folder).unwrap();
+        assert!(tool("cp", &folder, &Env::new()).arg("-R").args([&stand_in("go-back/."), &folder]).status().unwrap().success());
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", server.local_addr().unwrap());
+        fs::write(folder.join("versions.txt"), versions).unwrap();
+        fs::write(folder.join("site"), &site).unwrap();
+        let of = folder.clone();
+        thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                let _ = BufReader::new(&stream).lines().map(|l| l.unwrap()).take_while(|l| !l.is_empty()).count();
+                let versions = fs::read_to_string(of.join("versions.txt")).unwrap_or_default();
+                let live = fs::read_to_string(of.join("live")).unwrap_or_default();
+                let line = versions.lines().find(|l| live.is_empty() || l.starts_with(&format!("{} ", live.trim())));
+                let version = line.and_then(|l| l.split(' ').nth(2)).unwrap_or_default();
+                let body = match of.join("down").exists() {
+                    true => r#"{"ok":false}"#.to_string(),
+                    false => format!(r#"{{"ok":true,"runtime":"worker","version":"{version}","worker":{{"version":"{version}"}}}}"#),
+                };
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        Books { folder, site, data: temp(name).join("App Data") }
+    }
+
+    impl Books {
+        fn update(&self, to: &str) -> Result<(), Failure> {
+            fs::write(self.folder.join("next"), to).unwrap();
+            update("/bin/zsh", &self.folder, Some(&self.site), &self.data.join("last-update.log"), |_| {})
+        }
+        fn undo(&self) -> Option<Undo> {
+            project::remembered_undo(&self.folder, &self.data)
+        }
+        fn go_back(&self) -> (Vec<Step>, Result<(), Failure>) {
+            let done = Mutex::new(Vec::new());
+            let result = go_back("/bin/zsh", &self.folder, &self.site, &self.undo().unwrap(), &self.data.join("last-update.log"), |event| {
+                if let Event::Done(step) = event {
+                    done.lock().unwrap().push(step);
+                }
+            });
+            (done.into_inner().unwrap(), result)
+        }
+        /// Adds a version made some other way than by this app's update.
+        fn add(&self, line: &str) {
+            let file = self.folder.join("versions.txt");
+            fs::write(&file, format!("{line}\n{}", fs::read_to_string(&file).unwrap())).unwrap();
+        }
+        fn read(&self, file: &str) -> String {
+            fs::read_to_string(self.folder.join(file)).unwrap_or_default()
+        }
+        fn online(&self) -> Option<String> {
+            version_at(&Env::new(), &self.site)
+        }
+    }
+
+    fn undo(was: &str, before: &str, now: &str, after: &str) -> Option<Undo> {
+        Some(Undo { was: was.into(), before: before.into(), now: now.into(), after: after.into() })
+    }
+
+    #[test]
+    fn an_update_keeps_plugins_on() {
+        let on = books("plugins-on", "id-1 upload 0.8.60 1\n");
+        assert_eq!(on.update("0.8.61"), Ok(()));
+        assert!(on.read("calls.txt").contains("deploy plugins=1\n"), "{}", on.read("calls.txt"));
+        let off = books("plugins-off", "id-1 upload 0.8.60 \n");
+        assert_eq!(off.update("0.8.61"), Ok(()));
+        assert!(off.read("calls.txt").contains("deploy plugins=\n"), "{}", off.read("calls.txt"));
+    }
+
+    /// Without an answer the app can't tell whether plugins are on, so it must not deploy.
+    #[test]
+    fn an_update_stops_when_cloudflare_gives_no_answer() {
+        let books = books("no-answer", "id-1 upload 0.8.60 1\n");
+        fs::write(books.folder.join("signed-out"), "").unwrap();
+        assert_eq!(books.update("0.8.61").unwrap_err().title, "You need to sign in to Cloudflare");
+        assert!(!books.read("calls.txt").contains("deploy plugins"));
+        assert_eq!(books.undo(), None);
+    }
+
+    #[test]
+    fn a_copy_that_isnt_online_yet_can_be_updated() {
+        let books = books("not-online", "");
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        assert_eq!(books.undo(), None);
+    }
+
+    #[test]
+    fn goes_back_to_the_version_before_the_update() {
+        let books = books("back", "id-1 upload 0.8.60 \n");
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        assert_eq!((books.undo(), books.online().as_deref()), (undo("0.8.60", "id-1", "0.8.61", "id-2"), Some("0.8.61")));
+        // Each backup since then adds its code and removes it, which makes two versions of the same BosBooks.
+        for n in 3..23 {
+            books.add(&format!("id-{n} secret 0.8.61 "));
+        }
+        assert_eq!(books.go_back(), (Step::GO_BACK.to_vec(), Ok(())));
+        assert_eq!((books.undo(), books.online().as_deref()), (None, Some("0.8.60")));
+    }
+
+    #[test]
+    fn a_second_try_still_goes_back_to_what_was_online() {
+        let books = books("second-try", "id-1 upload 0.8.60 \n");
+        fs::write(books.folder.join("fail"), "").unwrap();
+        assert_eq!(books.update("0.8.61").unwrap_err().title, "The deploy didn't finish");
+        assert_eq!(books.undo(), None);
+        fs::remove_file(books.folder.join("fail")).unwrap();
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        assert_eq!(books.undo(), undo("0.8.60", "id-1", "0.8.61", "id-2"));
+        // Pressing Update once more brings nothing new, and mustn't make 0.8.61 the version to go back to.
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        assert_eq!(books.undo(), undo("0.8.60", "id-1", "0.8.61", "id-3"));
+    }
+
+    /// Pressing Update to see whether there is something new mustn't take the button away.
+    #[test]
+    fn updating_without_news_after_a_backup_keeps_the_way_back() {
+        let books = books("no-news", "id-1 upload 0.8.60 \n");
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        books.add("id-3 secret 0.8.61 ");
+        books.add("id-4 secret 0.8.61 ");
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        assert_eq!(books.undo().unwrap().was, "0.8.60");
+        assert_eq!(books.go_back().1, Ok(()));
+        assert_eq!(books.online().as_deref(), Some("0.8.60"));
+    }
+
+    /// While 0.8.61 is broken the site can't say what is online, and after a failed try the folder is ahead.
+    #[test]
+    fn a_second_try_from_a_broken_version_goes_back_one_update() {
+        let books = books("broken-twice", "id-1 upload 0.8.60 \n");
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        for file in ["down", "fail"] {
+            fs::write(books.folder.join(file), "").unwrap();
+        }
+        assert!(books.update("0.8.62").is_err());
+        fs::remove_file(books.folder.join("fail")).unwrap();
+        assert_eq!(books.update("0.8.62"), Ok(()));
+        assert_eq!(books.undo().unwrap().was, "0.8.61");
+    }
+
+    #[test]
+    fn never_goes_back_past_another_update() {
+        let books = books("other-update", "id-1 upload 0.8.60 \n");
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        books.add("id-3 upload 0.8.62 ");
+        let (done, result) = books.go_back();
+        assert_eq!((done, result.unwrap_err().title.as_str()), (vec![Step::Install], "BosBooks changed since that update"));
+        assert!(!books.read("calls.txt").contains("deployments create"));
+    }
+
+    /// The reason to go back may be that the new version doesn't answer at all.
+    #[test]
+    fn goes_back_from_a_version_that_doesnt_answer() {
+        let books = books("broken", "id-1 upload 0.8.60 \n");
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        fs::write(books.folder.join("down"), "").unwrap();
+        let (done, result) = books.go_back();
+        assert_eq!((done.len(), result.unwrap_err().title.as_str()), (2, "BosBooks doesn't answer yet"));
+        assert_eq!(books.undo(), undo("0.8.60", "id-1", "0.8.61", "id-2"));
+        fs::remove_file(books.folder.join("down")).unwrap();
+        assert_eq!(books.go_back().1, Ok(()));
+    }
+
+    #[test]
+    fn an_old_update_isnt_offered() {
+        let books = books("old-update", "id-1 upload 0.8.60 \n");
+        assert_eq!(books.update("0.8.61"), Ok(()));
+        let file = File::options().write(true).open(books.data.join("last-update")).unwrap();
+        file.set_modified(std::time::SystemTime::now() - Duration::from_secs(31 * 86400)).unwrap();
+        assert_eq!(books.undo(), None);
+        assert_eq!(project::remembered_undo(Path::new("/another/folder"), &books.data), None);
     }
 
     #[test]

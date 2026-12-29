@@ -28,9 +28,10 @@ slint::include_modules!();
 const REPO: &str = "https://github.com/wesbos/freshbos.git";
 
 fn steps(app: &App) -> &'static [Step] {
-    match (app.get_installing(), app.get_backing_up()) {
-        (true, _) => Step::INSTALL,
-        (_, true) => Step::BACKUP,
+    match (app.get_installing(), app.get_backing_up(), app.get_going_back()) {
+        (true, _, _) => Step::INSTALL,
+        (_, true, _) => Step::BACKUP,
+        (_, _, true) => Step::GO_BACK,
         _ => Step::UPDATE,
     }
 }
@@ -66,11 +67,28 @@ fn use_folder(app: &App, folder: &Path) {
         Ok(()) => {
             app.set_installing(false);
             app.set_backing_up(false);
+            app.set_going_back(false);
             app.set_folder(folder.display().to_string().into());
             app.set_site(project::remembered_site(folder, &os::data_dir()).unwrap_or_default().into());
+            offer_going_back(app);
             reset(app);
         }
         Err(why) => refuse(app, &why),
+    }
+}
+
+/// The address this folder's BosBooks answered at, whatever is in the address field now.
+fn site(app: &App) -> Option<String> {
+    project::remembered_site(Path::new(app.get_folder().as_str()), &os::data_dir())
+}
+
+/// Shows the way back when the last update of this folder can be undone.
+fn offer_going_back(app: &App) {
+    let undo = project::remembered_undo(Path::new(app.get_folder().as_str()), &os::data_dir());
+    // Without its address the app can't check that the earlier version answers.
+    app.set_can_go_back(undo.is_some() && site(app).is_some());
+    if let Some(undo) = undo {
+        app.set_earlier(format!("BosBooks {}", undo.was).into());
     }
 }
 
@@ -82,6 +100,7 @@ fn use_new_folder(app: &App, folder: &Path) {
         Ok(keys) => {
             app.set_installing(true);
             app.set_backing_up(false);
+            app.set_going_back(false);
             app.set_folder(folder.display().to_string().into());
             app.set_encryption_key(keys.encryption.into());
             app.set_setup_code(keys.setup.into());
@@ -151,6 +170,16 @@ fn back_up(app: &App, into: &Path) {
     launch(app, move |shell, log, on| backup::save(shell, &folder, &site, &into, log, on));
 }
 
+fn go_back(app: &App) {
+    let folder = PathBuf::from(app.get_folder().as_str());
+    if let Err(why) = project::check(&folder) {
+        refuse(app, &why);
+        return;
+    }
+    let (Some(undo), Some(site)) = (project::remembered_undo(&folder, &os::data_dir()), site(app)) else { return };
+    launch(app, move |shell, log, on| run::go_back(shell, &folder, &site, &undo, log, on));
+}
+
 fn start(app: &App) {
     if app.get_backing_up() {
         app.set_backing_up(false);
@@ -166,17 +195,19 @@ fn start(app: &App) {
     }
     let keys = Keys { encryption: app.get_encryption_key().into(), setup: app.get_setup_code().into() };
     let repo = app.get_repo().to_string();
+    let site = site(app);
     launch(app, move |shell, log, on| {
         if installing {
             run::install(shell, (!downloaded).then_some(repo.as_str()), &folder, log, &keys, on)
         } else {
-            run::update(shell, &folder, log, on)
+            run::update(shell, &folder, site.as_deref(), log, on)
         }
     });
 }
 
 fn finish(app: &App, result: Result<(), failure::Failure>) {
     app.set_running(false);
+    offer_going_back(app);
     let Err(f) = result else {
         app.set_finished(true);
         return;
@@ -268,6 +299,26 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         app.set_site_problem("".into());
         choose_folder(weak.clone(), "Choose where to save the backup", back_up);
+    });
+    let weak = app.as_weak();
+    app.on_plan_going_back(move || {
+        let app = weak.unwrap();
+        app.set_going_back(true);
+        reset(&app);
+    });
+    let weak = app.as_weak();
+    app.on_go_back(move || go_back(&weak.unwrap()));
+    let weak = app.as_weak();
+    app.on_stay(move || {
+        let app = weak.unwrap();
+        app.set_going_back(false);
+        reset(&app);
+    });
+    let weak = app.as_weak();
+    app.on_open_backups(move || {
+        if let Some(site) = site(&weak.unwrap()) {
+            os::open(&format!("{site}/settings/backups"));
+        }
     });
     app.on_show_folder(|folder| os::show_folder(&folder));
     app.on_copy(|text| os::copy(&text));

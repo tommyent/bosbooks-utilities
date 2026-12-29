@@ -420,6 +420,10 @@ export component App inherits Window {
     in property <string> site-problem;
     // The folder of the backup just made.
     in property <string> saved;
+    // Going back to the version before the last update, and that version, such as "BosBooks 0.8.60".
+    in property <bool> going-back;
+    in property <bool> can-go-back;
+    in property <string> earlier;
 
     callback choose-folder();
     callback choose-new-folder();
@@ -427,6 +431,10 @@ export component App inherits Window {
     callback keys-saved();
     callback plan-backup();
     callback back-up();
+    callback plan-going-back();
+    callback go-back();
+    callback stay();
+    callback open-backups();
     callback show-folder(string);
     callback copy(string);
     callback open(string);
@@ -489,6 +497,7 @@ export component App inherits Window {
                                 : root.saved != "" ? "Backup saved"
                                 : root.installing ? (root.running ? "Installing BosBooks" : "Install BosBooks")
                                 : root.backing-up ? (root.running ? "Backing up BosBooks" : "Back up BosBooks")
+                                : root.going-back ? (root.finished ? root.earlier + " is back online" : root.running ? "Going back" : "Go back to " + root.earlier)
                                 : root.finished ? "BosBooks is up to date"
                                 : root.running ? "Updating BosBooks" : root.folder == "" ? "Welcome" : "Update BosBooks";
                             font-size: 22px;
@@ -500,6 +509,7 @@ export component App inherits Window {
                                 : root.saved != "" ? "Your backup is stored on " + Look.device + "."
                                 : root.installing ? "This downloads BosBooks from " + root.short(root.repo) + " and puts it online in your Cloudflare account."
                                 : root.backing-up ? "Save every record and uploaded file on " + Look.device + ". With more than one business, it covers the first."
+                                : root.going-back ? (root.finished ? "There is one more step if the update changed your database." : "Put the version from before the last update back online.")
                                 : root.finished ? "The latest version is online."
                                 : root.folder == "" ? "Install BosBooks here, then come back to update it or back it up."
                                 : "Get the latest version and put it online.";
@@ -540,12 +550,24 @@ export component App inherits Window {
                     icon: @image-url("icons/folder.svg");
                     PushButton { text: "Choose…"; clicked => { root.choose-folder(); } }
                 }
-                if root.folder != "" && root.saved == "" && !root.online: FolderCard {
+                if root.going-back && root.finished: StartCard {
+                    name: "Now look in Backups";
+                    text: "If there is a restore point from that update, restore it: the older version can't use the database as the update left it. What you entered since then is undone too.";
+                    icon: @image-url("icons/back.svg");
+                    PushButton { text: "Open Backups"; primary: true; clicked => { root.open-backups(); } }
+                }
+                if root.folder != "" && root.saved == "" && !root.online && !(root.going-back && root.finished): FolderCard {
                     name: root.installing ? "Install location" : "BosBooks folder";
                     path: root.short(root.folder);
                     button: "Change…";
                     enabled: !root.running;
                     clicked => { root.choose-folder(); }
+                }
+                if root.can-go-back && !root.running && !root.installing && !root.backing-up && !root.going-back: StartCard {
+                    name: "Trouble since the last update?";
+                    text: "You can put " + root.earlier + " back online.";
+                    icon: @image-url("icons/back.svg");
+                    PushButton { text: "Go Back…"; clicked => { root.plan-going-back(); } }
                 }
                 if root.folder-problem != "": Text { text: root.folder-problem; color: Look.bad; wrap: word-wrap; }
                 if root.folder-command != "": CopyRow { text: root.folder-command; copy => { root.copy(self.text); } }
@@ -559,6 +581,11 @@ export component App inherits Window {
                         accepted => { root.back-up(); }
                     }
                     if root.site-problem != "": Text { text: root.site-problem; color: Look.bad; wrap: word-wrap; }
+                }
+
+                if root.going-back && !root.finished: Text {
+                    text: "This changes the program only, and BosBooks may be away for up to a minute. If the update also changed your database, you undo that in BosBooks afterwards. This app then takes you to the right page.";
+                    wrap: word-wrap;
                 }
 
                 if root.online: Rectangle {
@@ -584,7 +611,7 @@ export component App inherits Window {
                     spacing: 8px;
                     HorizontalLayout {
                         Text {
-                            text: root.all-done && !root.installing ? (root.backing-up ? "Backup complete" : "Update complete") : "Steps";
+                            text: root.all-done && !root.installing ? (root.backing-up ? "Backup complete" : root.going-back ? "Done" : "Update complete") : "Steps";
                             font-weight: 600;
                             font-size: 14px;
                             horizontal-stretch: 1;
@@ -621,6 +648,12 @@ export component App inherits Window {
                 }
                 if root.saved != "": Note {
                     text: "Keep it private: it holds your clients' details, passwords in scrambled form and bank connections. To put the records back, use Settings → Backups in BosBooks.";
+                }
+
+                if root.going-back && root.finished: Text {
+                    text: "Press Update again only when a newer version is out. Until then, it brings back the one you left.";
+                    color: Look.quiet;
+                    wrap: word-wrap;
                 }
 
                 if root.log-shown: TextEdit {
@@ -670,12 +703,23 @@ export component App inherits Window {
                 enabled: !root.running;
                 clicked => { root.start(); }
             }
-            if !root.installing && root.folder != "" && !root.backing-up: PushButton {
+            if root.going-back: PushButton {
+                text: root.finished ? "Done" : "Cancel";
+                enabled: !root.running;
+                clicked => { root.stay(); }
+            }
+            if root.going-back && !root.finished: PushButton {
+                text: root.running ? "Going back…" : "Go Back";
+                primary: true;
+                enabled: !root.running;
+                clicked => { root.go-back(); }
+            }
+            if !root.installing && root.folder != "" && !root.backing-up && !root.going-back: PushButton {
                 text: "Back Up…";
                 enabled: !root.running;
                 clicked => { root.plan-backup(); }
             }
-            if !root.installing && root.folder != "": PushButton {
+            if !root.installing && root.folder != "" && !root.going-back: PushButton {
                 text: root.running && !root.backing-up ? "Updating…" : "Update";
                 icon: @image-url("icons/refresh.svg");
                 primary: !root.backing-up;

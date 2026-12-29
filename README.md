@@ -2,7 +2,7 @@
 
 # BosBooks Utilities
 
-An app for Mac and Windows that installs [BosBooks](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal. BosBooks was called Freshbos until version 0.8.26, and the app works with both.
+An app for Mac and Windows that installs [BosBooks](https://github.com/wesbos/freshbos) in your own Cloudflare account, keeps it up to date and backs it up, without a terminal. If an update gives trouble, it puts the version before it back online. BosBooks was called Freshbos until version 0.8.26, and the app works with both.
 
 <p align="center"><img src="docs/images/start.png" width="460" alt="The first screen: Install BosBooks with an Install button, and Already have BosBooks? with a Choose button"></p>
 
@@ -37,6 +37,19 @@ The app gets the latest BosBooks release, installs what it needs and puts it onl
 
 **Used the Deploy to Cloudflare button?** Your copy lives on GitHub, so update it from [the banner in BosBooks](https://github.com/wesbos/freshbos/blob/main/docs/updating.md) instead.
 
+Plugins stay on through an update if they were on before it.
+
+## Go back to the version before an update
+
+If BosBooks gives trouble after an update, the app can put the version from before it back online. **Go Back…** is there for 30 days after an update you made with the app.
+
+1. Press **Go Back…**, then **Go Back**.
+2. Press **Open Backups**. If BosBooks lists a restore point from that update, restore it: the older version can't use the database as the update left it. This also undoes what you entered since the update.
+
+A secret you added or changed at Cloudflare since the update goes back too.
+
+Press **Update** again only when a newer version is out. Until then, it brings back the one you left, and Cloudflare doesn't let the app make a backup. You can still download one in BosBooks under **Settings → Backups**.
+
 ## Back up BosBooks
 
 1. If the app shows **Welcome**, press **Choose…** and pick your BosBooks folder. Then press **Back Up…**.
@@ -57,7 +70,7 @@ The app says what went wrong and what to do. When the fix is a command, there is
 
 BosBooks Utilities downloads BosBooks from its GitHub repository and packages from the npm registry, and signs in to Cloudflare with Cloudflare's own command-line tool. For a backup it also connects to your BosBooks: it adds a code that can only read, uses it, and removes it again. It has no server or analytics of its own.
 
-It keeps the folder you chose, your BosBooks address and the output of the last run in `~/Library/Application Support/com.tommyent.bosbooks-utilities` on a Mac and `%LOCALAPPDATA%\BosBooks Utilities` on Windows. On Windows, Cloudflare's tool keeps your sign-in in a file in your user folder that isn't encrypted, so use the app on an account that only you use.
+It keeps the folder you chose, your BosBooks address, which version was online before the last update and the output of the last run in `~/Library/Application Support/com.tommyent.bosbooks-utilities` on a Mac and `%LOCALAPPDATA%\BosBooks Utilities` on Windows. On Windows, Cloudflare's tool keeps your sign-in in a file in your user folder that isn't encrypted, so use the app on an account that only you use.
 
 ## Install the app
 
