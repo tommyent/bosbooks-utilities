@@ -104,7 +104,14 @@ pub fn remember_undo(folder: &Path, undo: Option<&Undo>, data: &Path) -> io::Res
             _ => Ok(()),
         };
     };
-    fs::write(file, [format!("{was}\n{before}\n{now}\n{after}\n").as_bytes(), folder.as_os_str().as_encoded_bytes()].concat())
+    // Redeploying the same release changes its id but doesn't renew the database restore point.
+    let original = remembered_undo(folder, data).filter(|last| last.before == *before)
+        .map(|_| fs::metadata(&file)?.modified()).transpose()?;
+    fs::write(&file, [format!("{was}\n{before}\n{now}\n{after}\n").as_bytes(), folder.as_os_str().as_encoded_bytes()].concat())?;
+    if let Some(time) = original {
+        fs::File::options().write(true).open(file)?.set_modified(time)?;
+    }
+    Ok(())
 }
 
 /// The update to undo, for 30 days: as long as BosBooks itself can go back.

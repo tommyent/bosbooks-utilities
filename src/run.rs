@@ -883,10 +883,14 @@ mod tests {
     fn updating_without_news_after_a_backup_keeps_the_way_back() {
         let books = books("no-news", "id-1 upload 0.8.60 \n");
         assert_eq!(books.update("0.8.61"), Ok(()));
+        let file = File::options().write(true).open(books.data.join("last-update")).unwrap();
+        file.set_modified(std::time::SystemTime::now() - Duration::from_secs(29 * 86400)).unwrap();
+        let original = file.metadata().unwrap().modified().unwrap();
         books.add("id-3 secret 0.8.61 ");
         books.add("id-4 secret 0.8.61 ");
         assert_eq!(books.update("0.8.61"), Ok(()));
         assert_eq!(books.undo().unwrap().was, "0.8.60");
+        assert_eq!(file.metadata().unwrap().modified().unwrap(), original);
         assert_eq!(books.go_back().1, Ok(()));
         assert_eq!(books.online().as_deref(), Some("0.8.60"));
     }
