@@ -544,7 +544,7 @@ dependencies = [
 
 [[package]]
 name = "bosbooks-utilities"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "arboard",
  "block2 0.6.2",
