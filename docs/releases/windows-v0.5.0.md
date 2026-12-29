@@ -1,16 +1,15 @@
-Freshbos is now called BosBooks, and this app is now BosBooks Utilities.
+Go back when an update gives trouble.
 
-- It works with every copy you have, whether it still says Freshbos or already says BosBooks.
-- Your BosBooks keeps its web address, its data and its Worker name at Cloudflare.
+- **Go Back…** puts the version from before an update back online. It is there for 30 days after an update you make with this version of the app, and it leads you to BosBooks's Backups page when the database has to go back too.
+- An update keeps plugins on when they were on. Before, updating with the app switched them off. If that happened to you, turn them on again as [BosBooks's plugin guide](https://github.com/wesbos/freshbos/blob/main/docs/plugins.md) says; your connections are still there.
+- A backup covers your first business, also when your computer is set up to use another one.
 
 ## Install the app
 
-1. Download `BosBooks-Utilities-Windows-0.4.0-Setup.exe` below and open it.
+1. Download `BosBooks-Utilities-Windows-0.5.0-Setup.exe` below and open it.
 2. The app isn't signed, so if Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway**.
 3. If your PC doesn't have the Microsoft Visual C++ runtime that BosBooks's tools need, Setup downloads it from Microsoft and opens its installer, which asks for an administrator.
 4. Open BosBooks Utilities from the Start menu.
-
-**Have Freshbos Utilities?** It can't update to the new name by itself. Install BosBooks Utilities, remove Freshbos Utilities under **Settings → Apps → Installed apps**, then choose your folder again.
 
 64-bit Windows 10 version 22H2 or Windows 11, including Windows 11 on ARM. On a Mac? Get [the Mac app](https://github.com/tommyent/bosbooks-utilities/releases/latest).
 
