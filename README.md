@@ -8,7 +8,7 @@ An app for Mac and Windows that installs [BosBooks](https://github.com/wesbos/fr
 
 **[Download for Mac](https://github.com/tommyent/bosbooks-utilities/releases/latest)**: macOS 13.5 or later, Apple silicon.
 
-**[Download for Windows](https://github.com/tommyent/bosbooks-utilities/releases/tag/windows-v0.5.0)**: 64-bit Windows 10 version 22H2 or Windows 11, including Windows 11 on ARM.
+**[Download for Windows](https://github.com/tommyent/bosbooks-utilities/releases/latest)**: 64-bit Windows 10 version 22H2 or Windows 11, including Windows 11 on ARM.
 
 There is nothing else to set up. The app brings the tools BosBooks needs (Git, Node.js and pnpm) and leaves any copies already on your computer alone.
 
@@ -86,7 +86,7 @@ The app updates itself: it asks once whether to look for new versions on its own
 
 ### Windows
 
-1. Download `BosBooks-Utilities-Windows-0.5.0-Setup.exe` from [the Windows release](https://github.com/tommyent/bosbooks-utilities/releases/tag/windows-v0.5.0).
+1. Download the Setup program (`.exe`) from [Releases](https://github.com/tommyent/bosbooks-utilities/releases/latest).
 2. Open it. The app isn't signed, so if Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway**.
 3. Open BosBooks Utilities from the Start menu.
 

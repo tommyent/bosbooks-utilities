@@ -503,7 +503,7 @@ mod tests {
     }
 
     fn entry(version: &str) -> Value {
-        json!({"version": version, "url": format!("{FILES}windows-v{version}/Setup.exe"), "size": SETUP.len(),
+        json!({"version": version, "url": format!("{FILES}v{version}/Setup.exe"), "size": SETUP.len(),
             "notes": "Better buttons", "signature": sign(SETUP)})
     }
 
